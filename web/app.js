@@ -479,7 +479,7 @@ const loadH2C = () => h2cLoading ||= new Promise((ok, no) => {
   s.onload = ok; s.onerror = () => { h2cLoading = null; no(new Error('Çap modulu yüklənmədi, internetinizi yoxlayın')); }; document.head.append(s);
 });
 const INV_SOC = `<div class="isoc"><span><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="#3E8E41" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg> <b>medishop.az</b></span><span><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="#D6249F" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.3" cy="6.7" r=".9" fill="#D6249F"/></svg> medigroup_azerbaijan</span><span><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="#1877F2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 21v-7.5h2.6l.4-3h-3V8.6c0-.9.3-1.5 1.5-1.5h1.6V4.4a20 20 0 0 0-2.4-.1c-2.3 0-3.9 1.4-3.9 4v2.2H8.7v3h2.6V21"/></svg> MEDIGROUP.AZERBAIJAN</span></div>`;
-function invSheetHTML(d, { first, rows, tail, pageNo, pages }) {
+function invSheetHTML(d, { first, rows, tail, pageNo, pages, a4 }) {
   const no = d.o.invoice_code || '—', ilkin = d.o.invoice_code ? '' : ' <small>(ilkin)</small>';
   const head = first
     ? `<div class="ihead"><img src="logo.webp" alt="MEDİGROUP"><div class="co"><b>${COMPANY.name}</b><span>Ünvan: ${COMPANY.address}</span><span>Tel: ${COMPANY.phone}</span></div></div>
@@ -493,25 +493,27 @@ function invSheetHTML(d, { first, rows, tail, pageNo, pages }) {
   const pg = pages > 1 ? `<div class="pgno">Səhifə ${pageNo} / ${pages}</div>` : '';
   // sosial şəbəkələr yalnız son vərəqdə; digər vərəqlərdə ancaq kiçik səhifə nömrəsi
   const foot = tail ? `<div class="ifoot">${INV_SOC}<div class="ithx">${pg}Sosial şəbəkələrdəki səhifələrimizi bəyənməyi unutmayın!</div></div>` : `<div class="pfoot">${pg}</div>`;
-  return `<div class="inv sheet${first ? '' : ' cont'}">${head}${table}${tailHTML}${foot}</div>`;
+  return `<div class="inv sheet${first ? '' : ' cont'}${a4 ? ' a4' : ''}">${head}${table}${tailHTML}${foot}</div>`;
 }
 async function paginateInvoice(d) {
   const box = document.createElement('div'); box.style.cssText = 'position:fixed;left:-10000px;top:0;width:210mm'; document.body.append(box);
   const fits = opts => { box.innerHTML = invSheetHTML(d, { ...opts, pageNo: 9, pages: 9 }); const s = box.firstElementChild; const H = s.offsetHeight; s.style.height = 'auto'; return s.offsetHeight <= H - 6; }; // ~1.5 mm ehtiyat
   await new Promise(r => { box.innerHTML = invSheetHTML(d, { first: true, rows: [], tail: false, pageNo: 1, pages: 1 }); const i = box.querySelector('img'); if (!i || i.complete) r(); else i.onload = i.onerror = r; });
+  // hamısı yarım vərəqə (A5) sığırsa — A5; sığmırsa, bölünüb araya boşluq düşməsin deyə tam A4 vərəq
+  const a4 = !fits({ first: true, rows: d.rows, tail: true });
   const pages = []; let idx = 0;
   while (true) {
     const first = pages.length === 0; const rows = [];
-    while (idx < d.rows.length) { rows.push(d.rows[idx]); if (!fits({ first, rows, tail: false }) && rows.length > 1) { rows.pop(); break; } idx++; }
+    while (idx < d.rows.length) { rows.push(d.rows[idx]); if (!fits({ first, rows, tail: false, a4 }) && rows.length > 1) { rows.pop(); break; } idx++; }
     if (idx >= d.rows.length) {
-      if (fits({ first, rows, tail: true })) { pages.push({ first, rows, tail: true }); break; }
+      if (fits({ first, rows, tail: true, a4 })) { pages.push({ first, rows, tail: true, a4 }); break; }
       // cəmlər sığmır: son sətir cəmlərlə birlikdə növbəti vərəqə keçir (heç bir sətir itmir)
       if (rows.length > 1) { rows.pop(); idx--; }
-      pages.push({ first, rows, tail: false });
-      if (idx >= d.rows.length) { pages.push({ first: false, rows: [], tail: true }); break; }
+      pages.push({ first, rows, tail: false, a4 });
+      if (idx >= d.rows.length) { pages.push({ first: false, rows: [], tail: true, a4 }); break; }
       continue;
     }
-    pages.push({ first, rows, tail: false });
+    pages.push({ first, rows, tail: false, a4 });
   }
   box.remove();
   return pages.map((p, k) => invSheetHTML(d, { ...p, pageNo: k + 1, pages: pages.length }));
@@ -526,12 +528,12 @@ async function printInvoice() {
       box.innerHTML = ''; const cl = sh.cloneNode(true); box.append(cl);
       await Promise.all([...cl.querySelectorAll('img')].map(i => i.complete ? 0 : new Promise(r => { i.onload = i.onerror = r; })));
       const c = await html2canvas(cl, { scale: 3, backgroundColor: '#fff', useCORS: true, logging: false });
-      pages.push(c.toDataURL('image/png'));
+      pages.push({ u: c.toDataURL('image/png'), a4: sh.classList.contains('a4') });
     }
     box.remove();
     pages = [...pages, ...pages]; // hər qaimə 2 nüsxə
     let pw = document.getElementById('printwrap'); if (!pw) { pw = document.createElement('div'); pw.id = 'printwrap'; document.body.append(pw); }
-    pw.className = ''; pw.innerHTML = pages.map(u => `<img src="${u}" alt="">`).join(''); await Promise.all([...pw.querySelectorAll('img')].map(i => i.decode()));
+    pw.className = ''; pw.innerHTML = pages.map(x => `<img src="${x.u}" alt=""${x.a4 ? ' class="a4"' : ''}>`).join(''); await Promise.all([...pw.querySelectorAll('img')].map(i => i.decode()));
     // çap rejimi yalnız çapa təsir edir; bəzi brauzerlər çapı arxa planda etdiyi üçün səhifədən çıxana qədər saxlanılır
     document.body.classList.add('printing-inv');
     window.addEventListener('hashchange', () => document.body.classList.remove('printing-inv'), { once: true });
