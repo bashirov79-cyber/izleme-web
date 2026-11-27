@@ -57,6 +57,7 @@ const ICON = {
   cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   doc: '<path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
   send: '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>',
+  refresh: '<path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/>',
   more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>'
 };
 const ico = (n, s = 22) => `<svg aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[n]}</svg>`;
@@ -2195,6 +2196,15 @@ async function viewContract(id, params) {
 async function getSetting(k) { const { data } = await sb.from('app_settings').select('v').eq('k', k).maybeSingle(); return data?.v || ''; }
 async function setSetting(k, v) { const { error } = await sb.from('app_settings').upsert({ k, v, updated_at: new Date().toISOString() }); if (error) throw error; }
 const waNorm = s => { let d = String(s || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (d.length === 10 && d[0] === '0') d = '994' + d.slice(1); if (d.length === 9) d = '994' + d; return d.length >= 11 && d.length <= 15 ? d : ''; };
+const SRC_BTN = { order: 'Sifarişdən yenilə', SQ: 'Qaimədən yenilə', offer: 'Təklifdən yenilə', contract: 'Müqavilədən yenilə' };
+function srcParams(src) {
+  if (!src) return null; const [k, a, b, c] = String(src).split(':');
+  if (k === 'order' && a) return new URLSearchParams({ order: a });
+  if (k === 'SQ' && a) return new URLSearchParams({ d: a, y: b || '', p: c || '' });
+  if (k === 'offer' && a) return new URLSearchParams({ offer: a });
+  if (k === 'contract' && a) return new URLSearchParams({ ct: a });
+  return null;
+}
 async function findGenDoc(typ, src, alt) {
   if (!src) return null;
   let q = sb.from('gen_docs').select('id,no,doc_date').eq('typ', typ).eq('status', 'aktiv');
@@ -2227,7 +2237,7 @@ async function viewGenDoc(typ, id, params) {
     const miss = cu ? reqMissing(cu).filter(m => typ === 'hf' ? m === 'VÖEN' : true) : [];
     mount('muqavileler', back + `
       <div class="head"><div><h1>${GD_T[typ][1]}${g.no ? ' № ' + esc(g.no) : ''}</h1><div class="sub">${g.src_label ? esc(g.src_label) + ' əsasında' : 'Əl ilə'}${!g.id && typ === 'hf' ? ` · nömrə yadda saxlayanda veriləcək (növbəti: ${esc(nums?.hf || '')})` : ''}${g.status === 'legv' ? ' · <span class="tag t-grey">Ləğv edilib</span>' : ''}</div></div>
-        <div class="row">${g.id && !ro ? '<button class="btn danger" id="cancel">Ləğv et</button>' : ''}</div></div>
+        <div class="row">${!ro && srcParams(g.src) ? `<button class="btn" id="resync">${ico('refresh', 16)} ${SRC_BTN[g.src.split(':')[0]]}</button>` : ''}${g.id && !ro ? '<button class="btn danger" id="cancel">Ləğv et</button>' : ''}</div></div>
       <datalist id="custs">${cust.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>
       <section class="card"><div class="fgrid">
         <label class="f" style="grid-column:span 2">Müştəri<input class="inp" id="cu" list="custs" value="${esc(cu?.name || '')}" ${g.id || g.src ? 'readonly' : ''}></label>
@@ -2253,6 +2263,16 @@ async function viewGenDoc(typ, id, params) {
     if (v('gct')) v('gct').onchange = e => { g.contract_id = e.target.value ? +e.target.value : null; };
     const box = v('lines'); const rr = () => { box.innerHTML = docLinesHTML(g.lines, ro); bindDocLines(box, g.lines, tot, rr); tot(); }; bindDocLines(box, g.lines, tot, rr); tot();
     if (v('save')) v('save').onclick = () => save().catch(fail);
+    if (v('resync')) v('resync').onclick = async () => {
+      if (!confirm('Sətirlər və məbləğlər mənbədəki indiki vəziyyətə görə yenilənsin? Sənəddə əl ilə etdiyiniz sətir dəyişiklikləri itəcək.')) return;
+      try {
+        const s = await linesFromSource(srcParams(g.src));
+        if (!s.lines || !s.lines.length) return toast('Mənbədə sətir tapılmadı', true);
+        g.lines = s.lines; g.vat = s.vat; if (s.src_label) g.src_label = s.src_label; if (s.customer_id && s.customer_id !== g.customer_id) { g.customer_id = s.customer_id; cu = await custRec(g.customer_id); }
+        if (g.id && await save()) toast('Mənbəyə görə yeniləndi və yadda saxlandı'); else toast('Yeniləndi — yadda saxlamağı unutmayın');
+        render();
+      } catch (e) { fail(e); }
+    };
     v('word').onclick = () => out('docx').catch(fail);
     v('pdf').onclick = () => out('pdf').catch(fail);
     v('wa').onclick = () => sendWA();
