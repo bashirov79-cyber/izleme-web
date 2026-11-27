@@ -2012,11 +2012,13 @@ async function linesFromSource(params) {
     const id = +params.get('order');
     const [{ data: o, error }, { data: it }] = await Promise.all([sb.from('v_orders').select('*').eq('id', id).single(), sb.from('order_items').select('*').eq('order_id', id).order('id')]);
     if (error) throw error;
-    return { customer_id: o.customer_id, vat: Number(o.vat_rate) > 0, src: 'order:' + id, src_label: `Sifariş ${o.no}${o.invoice_code ? ' · qaimə ' + o.invoice_code : ''}`, date: o.delivered_at || o.order_date,
+    return { customer_id: o.customer_id, vat: Number(o.vat_rate) > 0, src: 'order:' + id, alt_src: o.invoice_code ? `SQ:${o.invoice_code}:` : null, src_label: `Sifariş ${o.no}${o.invoice_code ? ' · qaimə ' + o.invoice_code : ''}`, date: o.delivered_at || o.order_date,
       lines: (it || []).map(i => { const p = pm.get(i.product_id); return { name: p?.name || '', unit: unitDoc(p?.unit), qty: Number(i.qty), price: Number(i.price), service: svc(p) }; }) };
   }
   if (params.get('d')) {
     const d = params.get('d'), y = params.get('y'), pid = +params.get('p');
+    // proqramda yazılmış qaimə (SQ-…) — sifarişdən gəlir: mənbə və yazılış sifarişdən açılanla eyni olsun
+    if (/^SQ-/.test(d)) { const { data: oo } = await sb.from('orders').select('id').eq('invoice_code', d).limit(1); if (oo && oo.length) return linesFromSource(new URLSearchParams({ order: oo[0].id })); }
     const ls = (await docLines('SQ', d, y, pid)).filter(l => Number(l.qty) > 0 || Number(l.amount) > 0);
     return { customer_id: pid, vat: true, src: `SQ:${d}:${y}:${pid}`, src_label: 'Satış qaiməsi ' + d, date: ls[0]?.sale_date,
       lines: ls.map(l => { const p = pm.get(l.product_id), q = Number(l.qty) || 1, a = Number(l.amount); return { name: p?.name || '', unit: unitDoc(p?.unit), qty: q, price: Math.round(a / 1.18 / q * 10000) / 10000, gross: a, service: svc(p) }; }) };
@@ -2193,6 +2195,12 @@ async function viewContract(id, params) {
 async function getSetting(k) { const { data } = await sb.from('app_settings').select('v').eq('k', k).maybeSingle(); return data?.v || ''; }
 async function setSetting(k, v) { const { error } = await sb.from('app_settings').upsert({ k, v, updated_at: new Date().toISOString() }); if (error) throw error; }
 const waNorm = s => { let d = String(s || '').replace(/\D/g, ''); if (d.startsWith('00')) d = d.slice(2); if (d.length === 10 && d[0] === '0') d = '994' + d.slice(1); if (d.length === 9) d = '994' + d; return d.length >= 11 && d.length <= 15 ? d : ''; };
+async function findGenDoc(typ, src, alt) {
+  if (!src) return null;
+  let q = sb.from('gen_docs').select('id,no,doc_date').eq('typ', typ).eq('status', 'aktiv');
+  q = alt ? q.or(`src.eq."${src}",src.like."${alt}*"`) : q.eq('src', src);
+  const { data } = await q.order('id').limit(1); return data && data[0] || null;
+}
 // ---- QRP / hesab-faktura / akt redaktoru ----
 async function viewGenDoc(typ, id, params) {
   if (!GD_T[typ]) { location.hash = '#muqavileler'; return; }
@@ -2201,7 +2209,10 @@ async function viewGenDoc(typ, id, params) {
   if (id === 'yeni') {
     const s = await linesFromSource(params);
     g = { id: null, typ, no: '', doc_date: s.date && typ !== 'qrp' ? String(s.date).slice(0, 10) : today(), customer_id: s.customer_id, contract_id: s.contract_id || null, kind: s.kind || kindGuess(s.lines), vat: s.vat, lines: s.lines, src: s.src || null, src_label: s.src_label || null, status: 'aktiv' };
-    if (g.src) { const { data: ex } = await sb.from('gen_docs').select('id,no,doc_date').eq('typ', typ).eq('src', g.src).eq('status', 'aktiv').limit(1); if (ex && ex.length && confirm(`Bu mənbə üçün ${GD_T[typ][1]} artıq hazırlanıb (${dfmt(ex[0].doc_date)}). Onu açaq?`)) { location.replace(`#sened-yarat/${typ}/${ex[0].id}`); return; } }
+    g._alt = s.alt_src || null;
+    // eyni mənbə (sifariş / qaimə / təklif / müqavilə) üçün sənəd artıq varsa — yenisi yaranmır, olan açılır
+    const ex = await findGenDoc(typ, g.src, g._alt);
+    if (ex) { toast(`Bu mənbə üçün ${GD_T[typ][1]} artıq var (${dfmt(ex.doc_date)}) — o açıldı`); location.replace(`#sened-yarat/${typ}/${ex.id}`); return; }
   } else { const { data, error } = await sb.from('gen_docs').select('*').eq('id', +id).single(); if (error) throw error; g = data; g.lines = g.lines || []; }
   const { data: nums } = await sb.rpc('doc_next_numbers');
   let cu = g.customer_id ? await custRec(g.customer_id) : null;
@@ -2247,13 +2258,18 @@ async function viewGenDoc(typ, id, params) {
     v('wa').onclick = () => sendWA();
     if (v('cancel')) v('cancel').onclick = async () => { if (!confirm('Sənəd ləğv edilsin? (Silinmir, siyahıda «Ləğv» kimi qalır)')) return; const { error } = await sb.from('gen_docs').update({ status: 'legv' }).eq('id', g.id); if (error) return fail(error); toast('Ləğv edildi'); route(); };
   }
-  async function save() {
+  // bir anda bir neçə dəfə basılsa (Word, PDF, WhatsApp, Yadda saxla) — yalnız bir sənəd yaranır
+  let saving = null;
+  function save() { if (!saving) saving = save1().finally(() => { saving = null; }); return saving; }
+  async function save1() {
     if (!g.customer_id) { toast('Müştərini seçin', true); return false; }
     const lines = cleanLines(g.lines); if (!lines.length) { toast('Ən azı bir sətir yazın', true); return false; }
+    const startNew = !g.id;
+    if (!g.id && g.src) { const ex = await findGenDoc(typ, g.src, g._alt); if (ex) g.id = ex.id; } // başqa yerdən artıq yaradılıbsa, onu yenilə
     const row = { typ, doc_date: g.doc_date, customer_id: g.customer_id, contract_id: typ === 'hf' ? null : g.contract_id, kind: g.kind, vat: g.vat, lines, total: linesTotal(lines, g.vat), src: g.src, src_label: g.src_label };
     const q = g.id ? sb.from('gen_docs').update(row).eq('id', g.id).select().single() : sb.from('gen_docs').insert(row).select().single();
     const { data, error } = await q; if (error) { fail(error); return false; }
-    const wasNew = !g.id; Object.assign(g, data); g.lines = data.lines;
+    const wasNew = startNew; Object.assign(g, data); g.lines = data.lines;
     toast(`${GD_T[typ][1]}${g.no ? ' № ' + g.no : ''} yadda saxlandı`);
     if (wasNew) history.replaceState(null, '', `#sened-yarat/${typ}/${g.id}`);
     render(); return true;
