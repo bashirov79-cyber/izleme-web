@@ -817,14 +817,18 @@ async function viewNewProduct() {
     <form class="card" id="nf"><div class="fgrid">
       <label class="f" style="grid-column:1/-1">Ad<input class="inp" name="name" required></label>
       <label class="f">Daxili kod<input class="inp" value="avtomatik veriləcək" disabled></label>
-      <label class="f">Artikul (istəyə bağlı)<input class="inp" name="article" placeholder="tədarükçünün artikulu, varsa"></label>
+      <label class="f">Artikul<input class="inp" name="article" placeholder="boş qalsa avtomatik (MG-1650 kimi)" autocomplete="off"><span class="note" style="margin:0">Öz artikulunuzu yazın (hərf və rəqəm olar) və ya boş saxlayın — sistem özü verəcək</span></label>
       <label class="f">Vahid<input class="inp" name="unit" value="əd"></label>
       <label class="f">Növ<select class="inp" name="kind"><option value="mal">mal</option><option value="xidmət">xidmət</option></select></label>
     </div><div class="row"><button class="btn p">Yadda saxla</button></div></form>`, al);
   document.getElementById('nf').onsubmit = async e => {
-    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); if (!f.article) f.article = null;
+    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); f.name = f.name.trim(); f.article = (f.article || '').trim() || null;
+    if (f.article) { const { data: dup } = await sb.from('products').select('id,name').ilike('article', f.article.replace(/[%_]/g, '\\$&')).limit(1);
+      if (dup && dup.length && !confirm(`«${f.article}» artikulu artıq var: ${dup[0].name}. Yenə də yaradılsın?`)) return; }
     const { data, error } = await sb.from('products').insert(f).select().single(); if (error) return fail(error);
-    invalidate(); toast(`Məhsul yaradıldı · daxili kod ${data.code}`); location.hash = '#mehsul/' + data.id;
+    let art = data.article;
+    if (!art) { art = 'MG-' + data.code; const { error: e2 } = await sb.from('products').update({ article: art }).eq('id', data.id); if (e2) art = null; }
+    invalidate(); toast(`Məhsul yaradıldı · daxili kod ${data.code}${art ? ' · artikul ' + art : ''}`); location.hash = '#mehsul/' + data.id;
   };
 }
 
