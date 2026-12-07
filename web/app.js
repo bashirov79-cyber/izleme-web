@@ -961,7 +961,8 @@ async function viewCustomer(id) {
   const stateTag = o => o.state === 'gecikir' ? `<span class="tag t-red">${o.late_days} gün gecikir</span>` : o.state === 'kohne' ? '<span class="tag t-grey">2023-dən əvvəl</span>' : o.state === 'vaxti_catmayib' ? `<span class="tag t-ok">müddət ${dfmt(o.due_date)}</span>` : '';
   mount('musteriler', `<a class="back" href="#musteriler">${ico('back', 16)} Müştərilər</a>
     <div class="head"><div><h1>${esc(x.name)}</h1><div class="sub">kod ${esc(x.code ?? '—')} · ${[x.is_buyer && 'alıcı', x.is_supplier && 'tədarükçü'].filter(Boolean).join(', ')}</div></div>
-      <div class="row">${x.phone ? `<a class="btn" href="tel:${esc(x.phone)}">Zəng</a><a class="btn" href="https://wa.me/${esc(x.phone.replace(/\D/g, ''))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}<a class="btn p" href="#cixaris/${x.id}">Hesab çıxarışı</a><a class="btn" href="#hesabatlar?c=${x.id}&from=2023-01-01">Hesabat</a>${x.is_buyer || !x.is_supplier ? `<a class="btn" href="#odenis-yeni?c=${x.id}">+ Pul mədaxili</a>` : ''}${x.is_supplier ? `<a class="btn" href="#odenis-yeni?t=PX&c=${x.id}">+ Pul məxarici</a>` : ''}<a class="btn p" href="#yeni-sifaris?c=${x.id}">+ Sifariş</a></div></div>
+      <div class="row">${x.phone ? `<a class="btn" href="tel:${esc(x.phone)}">Zəng</a><a class="btn" href="https://wa.me/${esc(x.phone.replace(/\D/g, ''))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}<a class="btn p" href="#cixaris/${x.id}">Hesab çıxarışı</a><a class="btn" href="#hesabatlar?c=${x.id}&from=2023-01-01">Hesabat</a>${x.is_buyer || !x.is_supplier ? `<a class="btn" href="#odenis-yeni?c=${x.id}">+ Pul mədaxili</a>` : ''}${x.is_supplier ? `<a class="btn" href="#odenis-yeni?t=PX&c=${x.id}">+ Pul məxarici</a>` : ''}<a class="btn p" href="#yeni-sifaris?c=${x.id}">+ Sifariş</a>${isAdmin() ? `<button class="btn" id="cren">Düzəliş et</button><button class="btn danger" id="cdel">Ləğv et</button>` : ''}</div></div>
+    <section class="card" id="cact" hidden></section>
     <div class="kpis">
       <div class="kpi"><span class="l">Saldo</span><span class="v">${money(Math.abs(x.balance))}</span><span class="s">${bt ? bt[0] : 'borc yoxdur'}</span></div>
       <div class="kpi ${x.overdue >= 1 ? 'red' : ''}"><span class="l">Gecikən</span><span class="v">${money(x.overdue)}</span><span class="s">${x.max_late ? 'ən çox ' + x.max_late + ' gün' : ''}</span></div>
@@ -996,6 +997,7 @@ async function viewCustomer(id) {
     if (error) { e.target.disabled = false; return fail(error); }
     invalidate(); alertCache = null; toast(`Pul mədaxili ${pd?.doc_no || ''}: ` + money(a)); route();
   };
+  if (isAdmin()) bindCustAdmin(x);
   document.getElementById('savec').onclick = async () => {
     const upd = {}; document.querySelectorAll('[data-k]').forEach(e => upd[e.dataset.k] = e.value.trim() || null);
     const { error } = await sb.from('customers').update(upd).eq('id', x.id); if (error) return fail(error);
@@ -1004,6 +1006,59 @@ async function viewCustomer(id) {
   try { const g = $app.querySelector('.grid2'); if (g) { const w = document.createElement('div'); w.style.cssText = 'display:flex;flex-direction:column;gap:16px'; w.innerHTML = await custDocsHTML(x.id); g.after(w); bindCustDocs(x.id); } } catch (e) { console.error(e); }
 }
 
+// ---- müştəri kartı: adın düzəlişi, ləğv etmə və təkrar kartı başqası ilə əvəzləmə (yalnız rəhbər) ----
+const CUST_REFS = [['ledger', 'customer_id', 'hesab hərəkəti'], ['orders', 'customer_id', 'sifariş'], ['sales_lines', 'customer_id', 'satış sətri'], ['purchase_lines', 'supplier_id', 'alış sətri'],
+  ['stock_moves', 'partner_id', 'anbar hərəkəti'], ['gen_docs', 'customer_id', 'QRP / hesab-faktura / akt'], ['contracts', 'customer_id', 'müqavilə'], ['offers', 'customer_id', 'qiymət təklifi'], ['orders_1c', 'customer_id', '1C sifarişi']];
+async function custRefCounts(id) {
+  const r = await Promise.all(CUST_REFS.map(([t, c]) => sb.from(t).select('id', { count: 'exact', head: true }).eq(c, id)));
+  return CUST_REFS.map(([t, c, l], i) => ({ t, c, l, n: r[i].error ? 0 : r[i].count || 0 })).filter(x => x.n > 0);
+}
+function bindCustAdmin(x) {
+  const box = document.getElementById('cact');
+  document.getElementById('cren').onclick = () => {
+    box.hidden = false;
+    box.innerHTML = `<h2>Düzəliş et</h2><div class="fgrid"><label class="f" style="grid-column:1/-1">Ad<input class="inp" id="cnm" value="${esc(x.name)}"></label>
+      <label class="f">Növ<select class="inp" id="ctp"><option value="b" ${x.is_buyer && !x.is_supplier ? 'selected' : ''}>alıcı</option><option value="s" ${!x.is_buyer && x.is_supplier ? 'selected' : ''}>tədarükçü</option><option value="bs" ${x.is_buyer && x.is_supplier ? 'selected' : ''}>alıcı və tədarükçü</option></select></label></div>
+      <div class="row"><button class="btn p" id="cnmok">Yadda saxla</button><button class="btn" id="cx">Bağla</button></div>
+      <div class="note">Rekvizitlər (VÖEN, bank, imza edən) aşağıdakı «Əlaqə məlumatları» və «Rekvizitlər» bölmələrində dəyişdirilir.</div>`;
+    document.getElementById('cx').onclick = () => { box.hidden = true; };
+    document.getElementById('cnmok').onclick = async () => {
+      const name = document.getElementById('cnm').value.replace(/\s+/g, ' ').trim(); if (!name) return toast('Ad boş ola bilməz', true);
+      const tp = document.getElementById('ctp').value;
+      const { error } = await sb.from('customers').update({ name, is_buyer: tp.includes('b'), is_supplier: tp.includes('s') }).eq('id', x.id); if (error) return fail(error);
+      invalidate(); toast('Yadda saxlanıldı'); route();
+    };
+  };
+  document.getElementById('cdel').onclick = async () => {
+    box.hidden = false; box.innerHTML = '<div class="note">Yoxlanılır…</div>';
+    const refs = await custRefCounts(x.id), all = await loadCustomers();
+    const same = all.filter(c => c.id !== x.id && x.voen && c.voen === x.voen);
+    box.innerHTML = `<h2>Ləğv et — ${esc(x.name)}</h2>
+      ${refs.length ? `<div class="warnbox">Bu kartda sənədlər var: ${refs.map(r => `${r.n} ${r.l}`).join(', ')}. Kartı ləğv etmək üçün bunları əsas (düzgün) karta köçürmək lazımdır — sənədlər itmir, sadəcə həmin kartda görünəcək.</div>`
+        : '<div class="note">Bu kartda heç bir sənəd yoxdur — birbaşa ləğv etmək olar.</div>'}
+      <label class="f">${refs.length ? 'Sənədlər hansı karta köçürülsün? (vacib)' : 'Əvəzinə istifadə ediləcək kart (istəyə bağlı)'}
+        <input class="inp" id="ctg" list="ctgl" placeholder="Düzgün kartın adını yazın və siyahıdan seçin" autocomplete="off">
+        <datalist id="ctgl">${all.filter(c => c.id !== x.id).map(c => `<option value="${esc(c.name)}">${c.voen ? 'VÖEN ' + esc(c.voen) : ''}</option>`).join('')}</datalist></label>
+      ${same.length ? `<div class="chips">${same.map(c => `<button type="button" class="chip" data-tg="${esc(c.name)}">${esc(c.name)} · eyni VÖEN</button>`).join('')}</div>` : ''}
+      <div class="row"><button class="btn danger" id="cdelok">Ləğv et</button><button class="btn" id="cx">Bağla</button></div>`;
+    box.querySelectorAll('[data-tg]').forEach(b => b.onclick = () => { document.getElementById('ctg').value = b.dataset.tg; });
+    document.getElementById('cx').onclick = () => { box.hidden = true; };
+    document.getElementById('cdelok').onclick = async e => {
+      const tn = document.getElementById('ctg').value.trim(), tg = tn ? all.find(c => c.name === tn) : null;
+      if (tn && !tg) return toast('Kartı siyahıdan seçin', true);
+      if (refs.length && !tg) return toast('Sənədlərin köçürüləcəyi kartı seçin', true);
+      if (!confirm(tg ? `«${x.name}» kartındakı bütün sənədlər «${tg.name}» kartına köçürülsün və bu kart silinsin?` : `«${x.name}» kartı silinsin?`)) return;
+      e.target.disabled = true;
+      try {
+        if (tg) for (const r of refs) { const { error } = await sb.from(r.t).update({ [r.c]: tg.id }).eq(r.c, x.id); if (error) throw new Error(`${r.l}: ${error.message}`); }
+        const left = await custRefCounts(x.id); if (left.length) throw new Error('Köçürülməmiş qaldı: ' + left.map(r => `${r.n} ${r.l}`).join(', '));
+        const { error } = await sb.from('customers').delete().eq('id', x.id); if (error) throw error;
+        invalidate(); alertCache = null; toast(tg ? `Kart ləğv edildi, sənədlər «${tg.name}» kartına köçürüldü` : 'Kart ləğv edildi');
+        location.hash = tg ? '#musteri/' + tg.id : '#musteriler';
+      } catch (er) { e.target.disabled = false; fail(er); }
+    };
+  };
+}
 const NEWC_REQ = [['signer_pos', 'İmza edənin vəzifəsi', 'Direktor'], ['signer_full', 'İmza edən (tam: soyad, ad, ata adı)', 'Soyad Ad Ata adı oğlu/qızı'],
   ['bank', 'Bank və filial'], ['iban', 'H/H (IBAN)'], ['corr_account', 'M/H'], ['bank_code', 'Bank kodu'], ['bank_voen', 'Bankın VÖEN-i'], ['swift', 'SWIFT'], ['legal_address', 'Hüquqi ünvan', '', 1]];
 async function viewNewCustomer() {
