@@ -961,7 +961,7 @@ async function viewCustomer(id) {
   const stateTag = o => o.state === 'gecikir' ? `<span class="tag t-red">${o.late_days} gün gecikir</span>` : o.state === 'kohne' ? '<span class="tag t-grey">2023-dən əvvəl</span>' : o.state === 'vaxti_catmayib' ? `<span class="tag t-ok">müddət ${dfmt(o.due_date)}</span>` : '';
   mount('musteriler', `<a class="back" href="#musteriler">${ico('back', 16)} Müştərilər</a>
     <div class="head"><div><h1>${esc(x.name)}</h1><div class="sub">kod ${esc(x.code ?? '—')} · ${[x.is_buyer && 'alıcı', x.is_supplier && 'tədarükçü'].filter(Boolean).join(', ')}</div></div>
-      <div class="row">${x.phone ? `<a class="btn" href="tel:${esc(x.phone)}">Zəng</a><a class="btn" href="https://wa.me/${esc(x.phone.replace(/\D/g, ''))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}<a class="btn p" href="#cixaris/${x.id}">Hesab çıxarışı</a><a class="btn" href="#hesabatlar?c=${x.id}&from=2023-01-01">Hesabat</a>${x.is_buyer || !x.is_supplier ? `<a class="btn" href="#odenis-yeni?c=${x.id}">+ Pul mədaxili</a>` : ''}${x.is_supplier ? `<a class="btn" href="#odenis-yeni?t=PX&c=${x.id}">+ Pul məxarici</a>` : ''}<a class="btn p" href="#yeni-sifaris?c=${x.id}">+ Sifariş</a>${isAdmin() ? `<button class="btn" id="cren">Düzəliş et</button><button class="btn danger" id="cdel">Ləğv et</button>` : ''}</div></div>
+      <div class="row">${x.phone ? `<a class="btn" href="tel:${esc(x.phone)}">Zəng</a><a class="btn" href="https://wa.me/${esc(x.phone.replace(/\D/g, ''))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}<a class="btn p" href="#cixaris/${x.id}">Hesab çıxarışı</a><a class="btn" href="#hesabatlar?c=${x.id}&from=2023-01-01">Hesabat</a>${x.is_buyer || !x.is_supplier ? `<a class="btn" href="#odenis-yeni?c=${x.id}">+ Pul mədaxili</a>` : ''}${x.is_supplier ? `<a class="btn" href="#odenis-yeni?t=PX&c=${x.id}">+ Pul məxarici</a>` : ''}<a class="btn p" href="#yeni-sifaris?c=${x.id}">+ Sifariş</a><button class="btn" id="cren">Düzəliş et</button>${isAdmin() ? `<button class="btn danger" id="cdel">Ləğv et</button>` : ''}</div></div>
     <section class="card" id="cact" hidden></section>
     <div class="kpis">
       <div class="kpi"><span class="l">Saldo</span><span class="v">${money(Math.abs(x.balance))}</span><span class="s">${bt ? bt[0] : 'borc yoxdur'}</span></div>
@@ -997,7 +997,7 @@ async function viewCustomer(id) {
     if (error) { e.target.disabled = false; return fail(error); }
     invalidate(); alertCache = null; toast(`Pul mədaxili ${pd?.doc_no || ''}: ` + money(a)); route();
   };
-  if (isAdmin()) bindCustAdmin(x);
+  bindCustAdmin(x);
   document.getElementById('savec').onclick = async () => {
     const upd = {}; document.querySelectorAll('[data-k]').forEach(e => upd[e.dataset.k] = e.value.trim() || null);
     const { error } = await sb.from('customers').update(upd).eq('id', x.id); if (error) return fail(error);
@@ -1006,7 +1006,7 @@ async function viewCustomer(id) {
   try { const g = $app.querySelector('.grid2'); if (g) { const w = document.createElement('div'); w.style.cssText = 'display:flex;flex-direction:column;gap:16px'; w.innerHTML = await custDocsHTML(x.id); g.after(w); bindCustDocs(x.id); } } catch (e) { console.error(e); }
 }
 
-// ---- müştəri kartı: adın düzəlişi, ləğv etmə və təkrar kartı başqası ilə əvəzləmə (yalnız rəhbər) ----
+// ---- müştəri kartı: adın düzəlişi (hamı) və ləğv etmə / təkrar kartı başqası ilə əvəzləmə (yalnız rəhbər) ----
 const CUST_REFS = [['ledger', 'customer_id', 'hesab hərəkəti'], ['orders', 'customer_id', 'sifariş'], ['sales_lines', 'customer_id', 'satış sətri'], ['purchase_lines', 'supplier_id', 'alış sətri'],
   ['stock_moves', 'partner_id', 'anbar hərəkəti'], ['gen_docs', 'customer_id', 'QRP / hesab-faktura / akt'], ['contracts', 'customer_id', 'müqavilə'], ['offers', 'customer_id', 'qiymət təklifi'], ['orders_1c', 'customer_id', '1C sifarişi']];
 async function custRefCounts(id) {
@@ -1029,7 +1029,7 @@ function bindCustAdmin(x) {
       invalidate(); toast('Yadda saxlanıldı'); route();
     };
   };
-  document.getElementById('cdel').onclick = async () => {
+  if (document.getElementById('cdel')) document.getElementById('cdel').onclick = async () => {
     box.hidden = false; box.innerHTML = '<div class="note">Yoxlanılır…</div>';
     const refs = await custRefCounts(x.id), all = await loadCustomers();
     const same = all.filter(c => c.id !== x.id && x.voen && c.voen === x.voen);
