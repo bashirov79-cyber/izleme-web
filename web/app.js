@@ -745,7 +745,7 @@ async function viewStock(params) {
   bindAlphaBar();
   document.getElementById('mgo').onclick = () => { location.hash = '#anbar?' + new URLSearchParams(Object.fromEntries(Object.entries({ f: f === 'xeber' ? 'hamisi' : f, q, from: document.getElementById('md1').value, to: document.getElementById('md2').value }).filter(([, v]) => v))); };
   const qi = document.getElementById('q'); let t; qi.oninput = () => { clearTimeout(t); t = setTimeout(() => location.hash = '#anbar?' + new URLSearchParams(Object.fromEntries(Object.entries({ f: f === 'xeber' ? 'hamisi' : f, q: qi.value, from: md1, to: md2 }).filter(([, v]) => v))), 400); };
-  if (q) { qi.focus(); qi.setSelectionRange(q.length, q.length); }
+  if (q || qTyping()) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); }
 }
 function stockRow(x) {
   const urgent = x.status === 'bitib_tecili';
@@ -941,7 +941,7 @@ async function viewCustomers(params) {
     b.disabled = false; b.innerHTML = old;
   };
   const qi = document.getElementById('q'); let t; qi.oninput = () => { clearTimeout(t); t = setTimeout(() => location.hash = `#musteriler?f=${f === 'borclu' && !params.has('f') ? 'hamisi' : f}&q=${encodeURIComponent(qi.value)}`, 400); };
-  if (q) { qi.focus(); qi.setSelectionRange(q.length, q.length); }
+  if (q || qTyping()) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); }
 }
 function custRow(x) {
   const bt = BTYPE[x.balance_type];
@@ -1106,7 +1106,7 @@ async function viewPayments(params) {
     <section class="card tight"><div class="list">${body || '<div class="empty">Siyahı boşdur</div>'}</div></section>`, al);
   const qi = document.getElementById('q'); let tm;
   qi.oninput = () => { clearTimeout(tm); tm = setTimeout(() => location.hash = `#odenisler?f=${f}&q=${encodeURIComponent(qi.value)}`, 500); };
-  if (q) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); }
+  if (q || qTyping()) { qi.focus(); qi.setSelectionRange(qi.value.length, qi.value.length); }
 }
 
 /* ---------- HESABATLAR (tarix + müştəri filtri) ---------- */
@@ -2582,3 +2582,8 @@ document.addEventListener('focusout', e => {
     delete el.dataset.zero;
   }
 });
+
+// Axtarış xanası: yazı tam silinəndə də kursor xanada qalsın (siyahı yenilənəndən sonra fokus itməsin)
+let qTypedAt = 0;
+document.addEventListener('input', e => { if (e.target && e.target.id === 'q') qTypedAt = Date.now(); });
+function qTyping() { return Date.now() - qTypedAt < 5000; }
