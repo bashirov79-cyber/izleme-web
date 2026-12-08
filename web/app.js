@@ -2584,6 +2584,6 @@ document.addEventListener('focusout', e => {
 });
 
 // Axtarış xanası: yazı tam silinəndə də kursor xanada qalsın (siyahı yenilənəndən sonra fokus itməsin)
-let qTypedAt = 0;
+var qTypedAt = 0;
 document.addEventListener('input', e => { if (e.target && e.target.id === 'q') qTypedAt = Date.now(); });
 function qTyping() { return Date.now() - qTypedAt < 5000; }
