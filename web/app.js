@@ -2187,7 +2187,7 @@ async function viewContract(id, params) {
     mount('muqavileler', back + `
       <div class="head"><div><h1>${c.id ? 'Müqavilə ' + esc(c.no) : c.imported ? 'Köhnə müqaviləni qeyd et' : 'Yeni müqavilə'}</h1>
         <div class="sub">${c.imported ? 'Kağızda bağlanmış müqavilə — yalnız nömrə və tarix qeyd olunur ki, QRP və aktlara yazılsın' : c.id ? (c.status === 'legv' ? '<span class="tag t-grey">Ləğv edilib</span>' : '') : `Nömrə yadda saxlayanda veriləcək (növbəti: ${esc(nums?.muqavile || '')})`}</div></div>
-        <div class="row">${c.id && !ro ? '<button class="btn danger" id="cancel">Ləğv et</button>' : ''}</div></div>
+        <div class="row">${c.id && !ro ? '<button class="btn danger" id="cancel">Ləğv et</button>' : ''}${c.id && ro && isAdmin() ? '<button class="btn p" id="restore">Ləğvi geri al (aktivləşdir)</button>' : ''}</div></div>
       <datalist id="custs">${cust.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>
       <section class="card"><div class="fgrid">
         <label class="f" style="grid-column:span 2">Müştəri (ALICI)<input class="inp" id="cu" list="custs" value="${esc(cu?.name || '')}" ${c.id ? 'readonly' : ''} placeholder="Siyahıdan seçin"></label>
@@ -2224,6 +2224,7 @@ async function viewContract(id, params) {
     if (v('save')) v('save').onclick = () => save().catch(fail);
     if (v('word')) v('word').onclick = () => out('docx').catch(fail);
     if (v('pdf')) v('pdf').onclick = () => out('pdf').catch(fail);
+    if (v('restore')) v('restore').onclick = async () => { if (!confirm(`Müqavilə ${c.no} yenidən aktiv edilsin?`)) return; const { error } = await sb.from('contracts').update({ status: 'aktiv' }).eq('id', c.id); if (error) return fail(error); toast('Müqavilə aktivləşdirildi'); route(); };
     if (v('cancel')) v('cancel').onclick = async () => { if (!confirm(`Müqavilə ${c.no} ləğv edilsin? (Silinmir, siyahıda «Ləğv» kimi qalır)`)) return; const { error } = await sb.from('contracts').update({ status: 'legv' }).eq('id', c.id); if (error) return fail(error); toast('Ləğv edildi'); route(); };
   }
   async function save() {
@@ -2302,7 +2303,7 @@ async function viewGenDoc(typ, id, params) {
     const miss = cu ? reqMissing(cu).filter(m => typ === 'hf' ? m === 'VÖEN' : true) : [];
     mount('muqavileler', back + `
       <div class="head"><div><h1>${GD_T[typ][1]}${g.no ? ' № ' + esc(g.no) : ''}</h1><div class="sub">${g.src_label ? esc(g.src_label) + ' əsasında' : 'Əl ilə'}${!g.id && typ === 'hf' ? ` · nömrə yadda saxlayanda veriləcək (növbəti: ${esc(nums?.hf || '')})` : ''}${g.status === 'legv' ? ' · <span class="tag t-grey">Ləğv edilib</span>' : ''}</div></div>
-        <div class="row">${!ro && srcParams(g.src) ? `<button class="btn" id="resync">${ico('refresh', 16)} ${SRC_BTN[g.src.split(':')[0]]}</button>` : ''}${g.id && !ro ? '<button class="btn danger" id="cancel">Ləğv et</button>' : ''}</div></div>
+        <div class="row">${!ro && srcParams(g.src) ? `<button class="btn" id="resync">${ico('refresh', 16)} ${SRC_BTN[g.src.split(':')[0]]}</button>` : ''}${g.id && !ro ? '<button class="btn danger" id="cancel">Ləğv et</button>' : ''}${g.id && ro && isAdmin() ? '<button class="btn p" id="restore">Ləğvi geri al (aktivləşdir)</button>' : ''}</div></div>
       <datalist id="custs">${cust.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>
       <section class="card"><div class="fgrid">
         <label class="f" style="grid-column:span 2">Müştəri<input class="inp" id="cu" list="custs" value="${esc(cu?.name || '')}" ${g.id || g.src ? 'readonly' : ''}></label>
@@ -2341,6 +2342,9 @@ async function viewGenDoc(typ, id, params) {
     v('word').onclick = () => out('docx').catch(fail);
     v('pdf').onclick = () => out('pdf').catch(fail);
     v('wa').onclick = () => sendWA();
+    if (v('restore')) v('restore').onclick = async () => {
+      if (g.src) { const ex = await findGenDoc(typ, g.src, null); if (ex && ex.id !== g.id) return toast(`Bu mənbə üçün başqa aktiv ${GD_T[typ][1]} var — əvvəlcə onu ləğv edin`, true); }
+      if (!confirm('Sənəd yenidən aktiv edilsin?')) return; const { error } = await sb.from('gen_docs').update({ status: 'aktiv' }).eq('id', g.id); if (error) return fail(error); toast('Sənəd aktivləşdirildi'); route(); };
     if (v('cancel')) v('cancel').onclick = async () => { if (!confirm('Sənəd ləğv edilsin? (Silinmir, siyahıda «Ləğv» kimi qalır)')) return; const { error } = await sb.from('gen_docs').update({ status: 'legv' }).eq('id', g.id); if (error) return fail(error); toast('Ləğv edildi'); route(); };
   }
   // bir anda bir neçə dəfə basılsa (Word, PDF, WhatsApp, Yadda saxla) — yalnız bir sənəd yaranır
