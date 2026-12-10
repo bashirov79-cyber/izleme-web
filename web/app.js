@@ -2030,8 +2030,8 @@ const loadDocLibs = () => docLibs ||= (async () => {
   const js = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('Sənəd modulu yüklənmədi, internetinizi yoxlayın')); document.head.append(s); });
   if (!window.PizZip) await js('https://cdn.jsdelivr.net/npm/pizzip@3.1.7/dist/pizzip.min.js');
   if (!window.docxtemplater) await js('https://cdn.jsdelivr.net/npm/docxtemplater@3.47.4/build/docxtemplater.js');
-  if (typeof contractTexts === 'undefined') await js('docdata.js?v=3');
-  if (typeof DOCX_DOCS === 'undefined') await js('sablonlar.js?v=4');
+  if (typeof contractTexts === 'undefined') await js('docdata.js?v=4');
+  if (typeof DOCX_DOCS === 'undefined') await js('sablonlar.js?v=5');
 })().catch(e => { docLibs = null; throw e; });
 let pdfLibs = null;
 const loadPdfLibs = () => pdfLibs ||= (async () => {
@@ -2154,13 +2154,13 @@ async function viewContracts(params) {
   const nq = norm(q); if (nq) rows = rows.filter(r => norm(`${r.no || ''} ${cm.get(r.customer_id) || ''} ${r.src_label || ''}`).includes(nq));
   const hq = o => '#muqavileler?' + new URLSearchParams(Object.fromEntries(Object.entries({ f, q, ...o }).filter(([, v]) => v)));
   const row = r => f === 'muqavile'
-    ? `<a class="li" href="#muqavile/${r.id}"><span class="m"><span class="d"><b>${esc(r.no)}</b> · ${dtfmt(r.contract_date, r.imported ? null : r.created_at)} · ${KIND_AZ[r.kind]} · ${r.term === 'uzun' ? 'uzunmüddətli' : 'birdəfəlik'}${r.imported ? ' · köhnə (kağız)' : ''}</span><span class="t">${esc(cm.get(r.customer_id) || '—')}</span></span>
+    ? `<a class="li" href="#muqavile/${r.id}"><span class="m"><span class="d"><b>${esc(ctNo(r))}</b> · ${dtfmt(r.contract_date, r.imported ? null : r.created_at)} · ${KIND_AZ[r.kind]} · ${r.term === 'uzun' ? 'uzunmüddətli' : 'birdəfəlik'}${r.imported ? ' · köhnə (kağız)' : ''}</span><span class="t">${esc(cm.get(r.customer_id) || '—')}</span></span>
        <span class="r">${r.status === 'legv' ? '<span class="tag t-grey">Ləğv</span>' : r.term === 'uzun' ? ctTag(r, rows) : `<span class="amt">${money(linesTotal(r.lines || [], r.vat))}</span>`}</span></a>`
     : `<a class="li" href="#sened-yarat/${f}/${r.id}"><span class="m"><span class="d">${r.no ? `<b>№ ${esc(r.no)}</b> · ` : ''}${dtfmt(r.doc_date, r.created_at)}${r.src_label ? ' · ' + esc(r.src_label) : ''}</span><span class="t">${esc(cm.get(r.customer_id) || '—')}</span></span>
        <span class="r">${r.status === 'legv' ? '<span class="tag t-grey">Ləğv</span>' : `<span class="amt">${money(r.total)}</span>`}</span></a>`;
   mount('muqavileler', `
     <div class="head"><div><h1>Müqavilələr və sənədlər</h1><div class="sub">Word və PDF · anbar və borclara təsir etmir</div></div>
-      <div class="row"><a class="btn p" href="#muqavile/yeni">+ Müqavilə</a><a class="btn" href="#muqavile/yeni?imp=1">+ Köhnə müqaviləni qeyd et</a></div></div>
+      <div class="row"><a class="btn p" href="#muqavile/yeni">+ Müqavilə</a><a class="btn" href="#muqavile/yeni?imp=1">+ Kənar və ya köhnə müqaviləni qeyd et</a></div></div>
     <div class="fgrid" style="align-items:end"><label class="f" style="grid-column:span 2">Müştəri və ya nömrə<input class="inp" id="q" type="search" value="${esc(q)}"></label><div class="row"><button class="btn p" id="go">Göstər</button></div></div>
     <div class="chips">${[['muqavile', 'Müqavilələr'], ['qrp', 'QRP'], ['hf', 'Hesab-fakturalar'], ['akt', 'Təhvil-təslim aktları']].map(([k, l]) => `<a class="chip ${k === f ? 'on' : ''}" href="${hq({ f: k, q: '' })}">${l}</a>`).join('')}</div>
     ${f === 'muqavile' ? '' : `<div class="note">QRP, hesab-faktura və akt sifarişin və ya satış qaiməsinin səhifəsindəki düymələrlə yaranır (məlumat oradan gəlir). Mənbəsiz sənəd üçün: <a href="#sened-yarat/${f}/yeni">+ ${GD_T[f][1]} (əl ilə)</a></div>`}
@@ -2185,13 +2185,14 @@ async function viewContract(id, params) {
   function render() {
     const miss = cu ? reqMissing(cu) : [];
     mount('muqavileler', back + `
-      <div class="head"><div><h1>${c.id ? 'Müqavilə ' + esc(c.no) : c.imported ? 'Köhnə müqaviləni qeyd et' : 'Yeni müqavilə'}</h1>
+      <div class="head"><div><h1>${c.id ? 'Müqavilə ' + esc(ctNo(c)) : c.imported ? 'Kənar və ya köhnə müqaviləni qeyd et' : 'Yeni müqavilə'}</h1>
         <div class="sub">${c.imported ? 'Kağızda bağlanmış müqavilə — yalnız nömrə və tarix qeyd olunur ki, QRP və aktlara yazılsın' : c.id ? (c.status === 'legv' ? '<span class="tag t-grey">Ləğv edilib</span>' : '') : `Nömrə yadda saxlayanda veriləcək (növbəti: ${esc(nums?.muqavile || '')})`}</div></div>
         <div class="row">${c.id && !ro ? '<button class="btn danger" id="cancel">Ləğv et</button>' : ''}${c.id && ro && isAdmin() ? '<button class="btn p" id="restore">Ləğvi geri al (aktivləşdir)</button>' : ''}</div></div>
       <datalist id="custs">${cust.map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>
       <section class="card"><div class="fgrid">
         <label class="f" style="grid-column:span 2">Müştəri (ALICI)<input class="inp" id="cu" list="custs" value="${esc(cu?.name || '')}" ${c.id ? 'readonly' : ''} placeholder="Siyahıdan seçin"></label>
-        ${c.imported ? `<label class="f">Müqavilə №<input class="inp" id="cno" value="${esc(c.no || '')}" placeholder="məs. MG-25/210"></label>` : ''}
+        ${c.imported && !c.numless ? `<label class="f">Müqavilə №<input class="inp" id="cno" value="${esc(c.no || '')}" placeholder="məs. MG-25/210 və ya müştərinin nömrəsi"></label>` : ''}
+        <label class="f">Nömrə<select class="inp" id="cnl" ${ro ? 'disabled' : ''}><option value="0">${c.imported ? 'Nömrəli (yuxarıda yazılan)' : 'Nömrəli' + (c.id ? '' : ' — avtomatik MEDİGROUP nömrəsi')}</option><option value="1" ${c.numless ? 'selected' : ''}>Nömrəsiz (müştərinin müqaviləsi) — sənədlərə nömrə düşmür</option></select></label>
         <label class="f">Tarix<input class="inp" type="date" id="cdate" value="${c.contract_date}" ${ro ? 'readonly' : ''}></label>
         <label class="f">Növ<select class="inp" id="ckind" ${ro ? 'disabled' : ''}>${Object.entries(KIND_AZ).map(([k, l]) => `<option value="${k}" ${c.kind === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <label class="f">Müddət<select class="inp" id="cterm" ${ro ? 'disabled' : ''}>${Object.entries(TERM_AZ).map(([k, l]) => `<option value="${k}" ${c.term === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
@@ -2219,25 +2220,26 @@ async function viewContract(id, params) {
     if (v('cdel')) v('cdel').oninput = e => c.delivery = e.target.value;
     if (v('cpay')) v('cpay').oninput = e => c.payment_text = e.target.value;
     if (v('cno')) v('cno').oninput = e => c.no = e.target.value.trim();
+    if (v('cnl')) v('cnl').onchange = e => { c.numless = e.target.value === '1'; render(); };
     const box = document.getElementById('lines');
     if (box) { const rr = () => { box.innerHTML = docLinesHTML(c.lines, ro); bindDocLines(box, c.lines, () => { tot(); c.kind = c.kind; }, rr); tot(); }; bindDocLines(box, c.lines, tot, rr); tot(); }
     if (v('save')) v('save').onclick = () => save().catch(fail);
     if (v('word')) v('word').onclick = () => out('docx').catch(fail);
     if (v('pdf')) v('pdf').onclick = () => out('pdf').catch(fail);
-    if (v('restore')) v('restore').onclick = async () => { if (!confirm(`Müqavilə ${c.no} yenidən aktiv edilsin?`)) return; const { error } = await sb.from('contracts').update({ status: 'aktiv' }).eq('id', c.id); if (error) return fail(error); toast('Müqavilə aktivləşdirildi'); route(); };
-    if (v('cancel')) v('cancel').onclick = async () => { if (!confirm(`Müqavilə ${c.no} ləğv edilsin? (Silinmir, siyahıda «Ləğv» kimi qalır)`)) return; const { error } = await sb.from('contracts').update({ status: 'legv' }).eq('id', c.id); if (error) return fail(error); toast('Ləğv edildi'); route(); };
+    if (v('restore')) v('restore').onclick = async () => { if (!confirm(`Müqavilə ${ctNo(c)} yenidən aktiv edilsin?`)) return; const { error } = await sb.from('contracts').update({ status: 'aktiv' }).eq('id', c.id); if (error) return fail(error); toast('Müqavilə aktivləşdirildi'); route(); };
+    if (v('cancel')) v('cancel').onclick = async () => { if (!confirm(`Müqavilə ${ctNo(c)} ləğv edilsin? (Silinmir, siyahıda «Ləğv» kimi qalır)`)) return; const { error } = await sb.from('contracts').update({ status: 'legv' }).eq('id', c.id); if (error) return fail(error); toast('Ləğv edildi'); route(); };
   }
   async function save() {
     if (!c.customer_id) return toast('Müştərini seçin', true);
-    if (c.imported && !c.no) return toast('Müqavilənin nömrəsini yazın', true);
+    if (c.imported && !c.numless && !c.no) return toast('Müqavilənin nömrəsini yazın və ya «Nömrəsiz» seçin', true);
     const lines = c.term === 'birdefelik' && !c.imported ? cleanLines(c.lines) : [];
     if (c.term === 'birdefelik' && !c.imported && !lines.length) return toast('Ən azı bir sətir yazın', true);
-    const row = { contract_date: c.contract_date, customer_id: c.customer_id, term: c.term, kind: c.kind, vat: c.vat, delivery: c.delivery || null, payment_text: c.payment_text || null, lines, src: c.src, imported: !!c.imported };
-    if (c.imported) row.no = c.no;
+    const row = { contract_date: c.contract_date, customer_id: c.customer_id, term: c.term, kind: c.kind, vat: c.vat, delivery: c.delivery || null, payment_text: c.payment_text || null, lines, src: c.src, imported: !!c.imported, numless: !!c.numless };
+    if (c.imported && !c.numless) row.no = c.no;
     const q = c.id ? sb.from('contracts').update(row).eq('id', c.id).select().single() : sb.from('contracts').insert(row).select().single();
     const { data, error } = await q; if (error) return fail(error);
     const wasNew = !c.id; Object.assign(c, data);
-    toast(`Müqavilə ${c.no} yadda saxlandı`);
+    toast(`Müqavilə ${ctNo(c)} yadda saxlandı`);
     if (wasNew) history.replaceState(null, '', '#muqavile/' + c.id);
     render(); return true;
   }
@@ -2267,6 +2269,7 @@ function srcParams(src) {
 }
 // Uzunmüddətli müqavilə müddət bitəndə hər il avtomatik uzadılır (müqavilə mətni, 9.3) — tarixə görə «bitmiş» sayılmır.
 // Köhnəlmiş sayılır yalnız: ləğv edilibsə və ya həmin müştərinin daha yeni uzunmüddətli müqaviləsi varsa.
+const ctNo = c => c ? (c.numless ? `nömrəsiz (${dfmt(c.contract_date)})` : c.no) : '';
 const ctNewer = (c, list) => c.term === 'uzun' && (list || []).some(x => x.id !== c.id && x.customer_id === c.customer_id && x.term === 'uzun' && x.status !== 'legv' && (x.contract_date > c.contract_date || (x.contract_date === c.contract_date && x.id > c.id)));
 const ctRenewed = c => c.term === 'uzun' && !!c.end_date && String(c.end_date).slice(0, 10) < today();
 const ctTag = (c, list) => c.status === 'legv' ? '<span class="tag t-grey">Ləğv</span>' : ctNewer(c, list) ? '<span class="tag t-grey">yenisi ilə əvəz olunub</span>' : ctRenewed(c) ? '<span class="tag t-ok">qüvvədə · avtomatik uzadılıb</span>' : '<span class="tag t-ok">qüvvədə</span>';
@@ -2310,7 +2313,7 @@ async function viewGenDoc(typ, id, params) {
         <label class="f">Tarix<input class="inp" type="date" id="gdate" value="${g.doc_date}" ${ro ? 'readonly' : ''}></label>
         <label class="f">Növ<select class="inp" id="gkind" ${ro ? 'disabled' : ''}>${Object.entries(KIND_AZ).map(([k, l]) => `<option value="${k}" ${g.kind === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <label class="f">ƏDV<select class="inp" id="gvat" ${ro ? 'disabled' : ''}><option value="1">18% üstünə gəlir</option><option value="0" ${g.vat ? '' : 'selected'}>ƏDV-siz</option></select></label>
-        ${typ === 'hf' ? '' : `<label class="f" style="grid-column:span 2">Müqavilə<select class="inp" id="gct" ${ro ? 'disabled' : ''}><option value="">— müqaviləsiz —</option>${cts.map(x => `<option value="${x.id}" ${x.id === g.contract_id ? 'selected' : ''}>${esc(x.no)} · ${dfmt(x.contract_date)} · ${x.term === 'uzun' ? 'uzunmüddətli' : 'birdəfəlik'}${ctNewer(x, cts) ? ' · köhnə (yenisi var)' : ''}</option>`).join('')}</select></label>`}
+        ${typ === 'hf' ? '' : `<label class="f" style="grid-column:span 2">Müqavilə<select class="inp" id="gct" ${ro ? 'disabled' : ''}><option value="">— müqaviləsiz —</option>${cts.map(x => `<option value="${x.id}" ${x.id === g.contract_id ? 'selected' : ''}>${esc(ctNo(x))} · ${dfmt(x.contract_date)} · ${x.term === 'uzun' ? 'uzunmüddətli' : 'birdəfəlik'}${ctNewer(x, cts) ? ' · köhnə (yenisi var)' : ''}</option>`).join('')}</select></label>`}
       </div>
       ${typ !== 'hf' && g.customer_id && !cts.length ? `<div class="warnbox">Bu müştərinin qeyd olunmuş müqaviləsi yoxdur. <a href="#muqavile/yeni?c=${g.customer_id}">Müqavilə bağla</a> və ya <a href="#muqavile/yeni?imp=1&c=${g.customer_id}">köhnəsini qeyd et</a>.</div>` : ''}
       ${typ === 'qrp' && !ct && g.customer_id ? '<div class="note">QRP müqaviləyə istinad edir — müqavilə seçin.</div>' : ''}
@@ -2369,7 +2372,7 @@ async function viewGenDoc(typ, id, params) {
     const ct = cts.find(x => x.id === g.contract_id) || (g.contract_id ? (await sb.from('contracts').select('*').eq('id', g.contract_id).single()).data : null);
     const base = { ...buyerFields(cu), ...docRows(g.lines, g.vat) };
     const nm = cu?.name || '';
-    if (typ === 'qrp') return { ct, base, tpl: 'qrp.docx', data: { ...base, ...dateParts(g.doc_date, 'd'), ...contractFields(ct), ...kindFields(g.kind), c_title: KIND_TXT[ct?.kind || g.kind].title }, name: `QRP ${ct ? ct.no + ' ' : ''}${dmy(g.doc_date)} - ${nm}` };
+    if (typ === 'qrp') return { ct, base, tpl: 'qrp.docx', data: { ...base, ...dateParts(g.doc_date, 'd'), ...contractFields(ct), ...kindFields(g.kind), c_title: KIND_TXT[ct?.kind || g.kind].title }, name: `QRP ${ct && !ct.numless ? ct.no + ' ' : ''}${dmy(g.doc_date)} - ${nm}` };
     if (typ === 'hf') { const y = +g.doc_date.slice(0, 4); return { ct, base, tpl: 'hesab_faktura.docx', data: { ...base, no: g.no, date: dmy(g.doc_date), date_suf: ordSuf(y) }, name: `Hesab-faktura ${g.no} - ${nm}` }; }
     return { ct, base, tpl: 'akt.docx', data: { ...base, date: dmy(g.doc_date), ...contractFields(ct), ...kindFields(g.kind) }, name: `Təhvil-təslim aktı ${dmy(g.doc_date)} - ${nm}` };
   }
@@ -2385,7 +2388,7 @@ async function viewGenDoc(typ, id, params) {
       if (!phone) { if (w) w.close(); toast(isAdmin() ? 'Mühasibin WhatsApp nömrəsi yazılmayıb — Hesab səhifəsində yazın' : 'Mühasibin WhatsApp nömrəsi yazılmayıb — Ruslan bəyə deyin', true); return; }
       const b = await build(); if (!b) { if (w) w.close(); return; }
       const r = b.base, T = { qrp: 'Qiymətlərin razılaşdırılması protokolu', hf: 'Hesab-faktura', akt: 'Təhvil-təslim aktı' }[typ];
-      const L = [`*${T}${g.no ? ' № ' + g.no : ''}*${b.ct ? ` (${b.ct.no} müqaviləsi)` : ''} — ${dmy(g.doc_date)}`,
+      const L = [`*${T}${g.no ? ' № ' + g.no : ''}*${b.ct ? ` (${ctNo(b.ct)} müqaviləsi)` : ''} — ${dmy(g.doc_date)}`,
         `Alıcı: ${cu?.doc_name || cu?.name || ''}`, `VÖEN: ${cu?.voen || '—'}`, '',
         ...r.rows.map(x => `${x.n}. ${x.name} — ${x.unit}, ${x.qty} × ${x.price} = ${x.amount}`), '',
         ...(r.vat ? [`Cəmi: ${r.sum}`, `ƏDV 18%: ${r.vat_amt}`, `*Yekun: ${r.total} AZN*`] : [`*Yekun (ƏDV-siz): ${r.total} AZN*`])];
@@ -2410,7 +2413,7 @@ async function custDocsHTML(id) {
         <label class="f" style="grid-column:1/-1">Hüquqi ünvan<input class="inp" data-k="legal_address" value="${esc(cu.legal_address || '')}"></label></div>
       <div class="row"><button class="btn" id="savec2">Yadda saxla</button></div></section>
     <section class="card tight"><div class="card" style="border:0;padding-bottom:6px"><div class="head"><h2>Müqavilələr</h2><div class="row"><a class="btn sm p" href="#muqavile/yeni?c=${id}">+ Müqavilə</a><a class="btn sm" href="#muqavile/yeni?imp=1&c=${id}">+ Köhnəni qeyd et</a></div></div></div>
-      <div class="list">${(cts || []).map(r => `<a class="li" href="#muqavile/${r.id}"><span class="m"><span class="t">${esc(r.no)} · ${dfmt(r.contract_date)}</span><span class="d">${KIND_AZ[r.kind]} · ${r.term === 'uzun' ? 'uzunmüddətli' : 'birdəfəlik'}${r.imported ? ' · köhnə' : ''}</span></span><span class="r">${r.term === 'uzun' ? ctTag(r, cts) : r.status === 'legv' ? '<span class="tag t-grey">Ləğv</span>' : '<span class="tag t-ok">qüvvədə</span>'}</span></a>`).join('') || '<div class="empty">Müqavilə yoxdur</div>'}</div></section>`;
+      <div class="list">${(cts || []).map(r => `<a class="li" href="#muqavile/${r.id}"><span class="m"><span class="t">${esc(ctNo(r))} · ${dfmt(r.contract_date)}</span><span class="d">${KIND_AZ[r.kind]} · ${r.term === 'uzun' ? 'uzunmüddətli' : 'birdəfəlik'}${r.imported ? ' · köhnə' : ''}</span></span><span class="r">${r.term === 'uzun' ? ctTag(r, cts) : r.status === 'legv' ? '<span class="tag t-grey">Ləğv</span>' : '<span class="tag t-ok">qüvvədə</span>'}</span></a>`).join('') || '<div class="empty">Müqavilə yoxdur</div>'}</div></section>`;
 }
 function bindCustDocs(id) {
   const b = document.getElementById('savec2'); if (!b) return;

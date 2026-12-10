@@ -81,9 +81,10 @@ function buyerFields(c) {
   };
 }
 function contractFields(ct) {
-  if (!ct) return { c_no: '' };
+  if (!ct) return { c_no: '', c_has: false };
   const d = ct.contract_date || ct.date;
-  return { c_no: ct.no, c_date: dmy(d), ...dateParts(d, 'c') };
+  // nömrəsiz (müştərinin hazırladığı) müqavilədə nömrə sənədə düşmür, tarix düşür
+  return { c_has: true, c_no: ct.numless ? '' : ct.no, c_date: dmy(d), ...dateParts(d, 'c') };
 }
 if (typeof module !== 'undefined') module.exports = { quoteName, docRows, buyerFields, contractFields, dateParts, dmy, genitive, possessive, ordSuf, docMoneyWords };
 // müqavilə/sənəd növü: 'mal' | 'xidmet' | 'qarisiq' — sətirlərin növünə görə təklif
