@@ -63,6 +63,20 @@ const ICON = {
 const ico = (n, s = 22) => `<svg aria-hidden="true" width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICON[n]}</svg>`;
 
 const ORDER_STEPS = [['teklif', 'Təklif'], ['tesdiq', 'Təsdiqləndi'], ['sifaris', 'Tədarükçüdən sifariş'], ['catdirildi', 'Çatdırıldı']];
+function askVat(sub, cur, ddt) {
+  return new Promise(res => {
+    const w = document.createElement('div'); w.className = 'vatask';
+    const t18 = sub * 1.18;
+    w.innerHTML = `<div class="vatbox"><h2>ƏDV-ni təsdiqləyin</h2>
+      <div class="note">Qaimə ${dfmt(ddt)} tarixi ilə keçiriləcək: məhsullar anbardan çıxılacaq və müştəriyə borc yazılacaq. Qiymətlərə ƏDV necə tətbiq olunsun?</div>
+      <button class="btn ${cur === 18 ? 'p' : ''}" data-v="18"><b>ƏDV 18% üstünə gəlsin</b><span>Cəmi ${money(sub)} + ƏDV ${money(sub * 0.18)} = <b>${money(t18)}</b></span></button>
+      <button class="btn ${cur === 0 ? 'p' : ''}" data-v="0"><b>ƏDV-siz</b><span>Yekun <b>${money(sub)}</b></span></button>
+      <button class="btn" data-v="x">İmtina</button></div>`;
+    document.body.appendChild(w);
+    w.querySelectorAll('[data-v]').forEach(b => b.onclick = () => { w.remove(); res(b.dataset.v === 'x' ? null : +b.dataset.v); });
+    w.onclick = e => { if (e.target === w) { w.remove(); res(null); } };
+  });
+}
 const ORDER_LABEL = { teklif: 'Qaralama', tesdiq: 'Qaralama', sifaris: 'Qaralama', catdirildi: 'Qaimə keçirilib', legv: 'Ləğv edildi' };
 const ORDER_TAG = { teklif: 't-blue', tesdiq: 't-blue', sifaris: 't-blue', catdirildi: 't-ok', legv: 't-grey' };
 const STOCK = {
@@ -366,7 +380,7 @@ async function viewNewOrder() {
     <h1>Yeni sifariş</h1>
     <section class="card"><label class="f">Müştəri<div class="pick" id="cp"><input class="inp" placeholder="Müştəri adını yazın…" autocomplete="off"></div></label>
     <div id="chosen" class="note">Müştəri seçilməyib</div>
-    <label class="f">ƏDV<select class="inp" id="vat"><option value="18">ƏDV 18% (qiymətin üstünə gəlir)</option><option value="0">ƏDV-siz</option></select></label>
+    <label class="f">ƏDV (mütləq seçin)<select class="inp" id="vat"><option value="" selected disabled>— seçin: ƏDV 18% və ya ƏDV-siz —</option><option value="18">ƏDV 18% (qiymətin üstünə gəlir)</option><option value="0">ƏDV-siz</option></select></label>
     <label class="f">Qeyd<textarea class="inp" id="note"></textarea></label>
     <div class="row"><button class="btn p" id="create" disabled>Sifarişi yarat</button><a class="btn" href="#musteri-yeni">+ Yeni müştəri</a></div></section>`, al);
   let cust = null;
@@ -374,6 +388,7 @@ async function viewNewOrder() {
     cust = x; document.querySelector('#cp input').value = x.name; document.getElementById('chosen').textContent = 'Seçildi: ' + x.name; document.getElementById('create').disabled = false;
   });
   document.getElementById('create').onclick = async () => {
+    if (document.getElementById('vat').value === '') { document.getElementById('vat').focus(); return toast('ƏDV-ni seçin: 18% və ya ƏDV-siz', true); }
     const { data, error } = await sb.from('orders').insert({ customer_id: cust.id, vat_rate: +document.getElementById('vat').value, note: document.getElementById('note').value || null }).select().single();
     if (error) return fail(error);
     location.hash = '#sifaris/' + data.id;
@@ -446,8 +461,10 @@ async function viewOrder(id) {
   if (nb) nb.onclick = async () => {
     if (!(items || []).length) return toast('Sifarişdə məhsul yoxdur', true);
     const ddt = document.getElementById('ddt').value || today();
-    if (!confirm(`Qaimə ${dfmt(ddt)} tarixi ilə keçirilsin? Məhsullar anbardan çıxılacaq və müştəriyə borc yazılacaq.`)) return;
+    // ƏDV səhvinin qarşısını almaq üçün: keçirmədən əvvəl ƏDV açıq-aydın seçilir
+    const vr = await askVat(Number(o.subtotal) || 0, Number(o.vat_rate) || 0, ddt); if (vr === null) return;
     nb.disabled = true;
+    if (vr !== (Number(o.vat_rate) || 0)) { const { error: ev } = await sb.from('orders').update({ vat_rate: vr }).eq('id', id); if (ev) { nb.disabled = false; return fail(ev); } }
     const { data: upd, error } = await sb.from('orders').update({ status: 'catdirildi', delivered_at: ddt }).eq('id', id).select('invoice_code').single();
     if (error) { nb.disabled = false; return fail(error); }
     invalidate(); alertCache = null; toast(`Qaimə ${upd?.invoice_code || ''} keçirildi`);
