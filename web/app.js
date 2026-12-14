@@ -798,19 +798,72 @@ async function viewProduct(id) {
       <div class="kpi"><span class="l">Satış · ${sells.length} dəfə</span><span class="v">${qtyf(sumq(sells))}</span><span class="s">${lastTxt(sells[0])}</span></div>
       <div class="kpi"><span class="l">Son 12 ayda satış</span><span class="v">${qtyf(x.sold_12m)}</span><span class="s">${x.days_left != null ? `~${x.days_left} günə bitər` : ''}</span></div>
     </div>
-    ${x.status === 'xidmet' ? '' : `<div class="row"><a class="btn p" href="#medaxil?p=${x.id}">+ Mal mədaxili${reorder ? ` (${qtyf(reorder)} lazımdır)` : ''}</a></div>`}
+    <div class="row">${x.status === 'xidmet' ? '' : `<a class="btn p" href="#medaxil?p=${x.id}">+ Mal mədaxili${reorder ? ` (${qtyf(reorder)} lazımdır)` : ''}</a>`}<button class="btn" id="pren">Düzəliş et</button><button class="btn danger" id="pdel">Sil</button></div>
+    <section class="card" id="pact" hidden></section>
     <section class="card tight"><div class="card" style="border:0;padding-bottom:6px"><h2>Hərəkətlər</h2>
       <div class="chips" id="mvf">${[['hamisi', 'Hamısı'], ['alis', 'Alış'], ['satis', 'Satış'], ['qaytarma', 'Qaytarma']].map(([k, l], i) => `<a class="chip ${i ? '' : 'on'}" href="javascript:void 0" data-g="${k}">${l}</a>`).join('')}</div></div>
       <div class="scroll"><table class="t"><thead><tr><th>Tarix</th><th>Növ</th><th>Sənəd</th><th>Kimdən / kimə</th><th class="n">Miqdar</th><th class="n">Qiymət</th><th class="n">Məbləğ</th></tr></thead><tbody>
       ${rows.map(r => { const m = r.m; return `<tr data-g="${r.grp}"><td>${m.kind === 'duzelis' || (m.doc && !/^MGP/.test(m.doc)) ? dtfmt(m.moved_at, /T00:00:00(\.0+)?(\+00:00|Z)$/.test(m.moved_at) ? m.created_at : m.moved_at) : dfmt(m.moved_at)}</td><td>${MOVE[m.kind] || m.kind}${m.note && m.kind === 'duzelis' ? `<div class="note">${esc(m.note)}</div>` : ''}</td><td>${cell(r)}</td><td>${r.pid ? `<a href="#musteri/${r.pid}">${esc(cname.get(r.pid) || '—')}</a>` : '—'}</td><td class="n amt" style="color:${m.qty > 0 ? 'var(--ok)' : 'var(--ink)'}">${m.qty > 0 ? '+' : ''}${qtyf(m.qty)}</td><td class="n">${r.price != null ? money(r.price) : ''}</td><td class="n">${r.amount != null ? money(r.amount) : ''}</td></tr>`; }).join('') || '<tr><td colspan="7" class="empty">Hərəkət yoxdur</td></tr>'}
     </tbody></table></div></section>
     <div class="note">Sənəd nömrəsinə basın — sənəd açılır; firma adına basın — firmanın kartı açılır. Qiymət sənəddəki kimidir: 1C-də 0,01 ₼ ilə vurulmuş alışlar burada da 0,01 ₼ görünür.</div>`, al);
+  bindProdAdmin(x);
   document.querySelectorAll('#mvf .chip').forEach(c => c.onclick = () => {
     document.querySelectorAll('#mvf .chip').forEach(z => z.classList.toggle('on', z === c));
     document.querySelectorAll('tr[data-g]').forEach(tr => { tr.style.display = c.dataset.g === 'hamisi' || tr.dataset.g === c.dataset.g ? '' : 'none'; });
   });
 }
 
+// ---- məhsul kartı: düzəliş və silmə (hamı üçün). Hərəkəti olan məhsul silinmir — başqa (düzgün) məhsula birləşdirilir ----
+const PROD_REFS = [['stock_moves', 'anbar hərəkəti'], ['sales_lines', 'satış sətri'], ['purchase_lines', 'alış sətri'], ['order_items', 'sifariş sətri'], ['orders_1c_lines', '1C sifariş sətri']];
+async function prodRefCounts(id) {
+  const r = await Promise.all(PROD_REFS.map(([t]) => sb.from(t).select('id', { count: 'exact', head: true }).eq('product_id', id)));
+  return PROD_REFS.map(([t, l], i) => ({ t, l, n: r[i].error ? 0 : r[i].count || 0 })).filter(x => x.n > 0);
+}
+function bindProdAdmin(x) {
+  const box = document.getElementById('pact'); if (!box) return;
+  document.getElementById('pren').onclick = () => {
+    box.hidden = false;
+    box.innerHTML = `<h2>Düzəliş et</h2><div class="fgrid"><label class="f" style="grid-column:1/-1">Ad<input class="inp" id="pnm" value="${esc(x.name)}"></label>
+      <label class="f">Artikul<input class="inp" id="part" value="${esc(x.article || '')}"></label>
+      <label class="f">Vahid<input class="inp" id="pun" value="${esc(x.unit || '')}"></label>
+      <label class="f">Növ<select class="inp" id="pkd"><option value="mal">mal</option><option value="xidmət" ${x.kind === 'xidmət' ? 'selected' : ''}>xidmət</option></select></label></div>
+      <div class="row"><button class="btn p" id="pok">Yadda saxla</button><button class="btn" id="px">Bağla</button></div>`;
+    document.getElementById('px').onclick = () => { box.hidden = true; };
+    document.getElementById('pok').onclick = async () => {
+      const name = document.getElementById('pnm').value.replace(/\s+/g, ' ').trim(); if (!name) return toast('Ad boş ola bilməz', true);
+      const upd = { name, article: document.getElementById('part').value.trim() || null, unit: document.getElementById('pun').value.trim() || 'əd', kind: document.getElementById('pkd').value };
+      const { error } = await sb.from('products').update(upd).eq('id', x.id); if (error) return fail(error);
+      invalidate(); toast('Yadda saxlanıldı'); route();
+    };
+  };
+  document.getElementById('pdel').onclick = async () => {
+    box.hidden = false; box.innerHTML = '<div class="note">Yoxlanılır…</div>';
+    const refs = await prodRefCounts(x.id), all = await loadProducts();
+    const same = all.filter(p => p.id !== x.id && norm(p.name) === norm(x.name));
+    box.innerHTML = `<h2>Sil — ${esc(x.name)}</h2>
+      ${refs.length ? `<div class="warnbox">Bu məhsulun hərəkətləri var: ${refs.map(r => `${r.n} ${r.l}`).join(', ')}. Belə məhsul birbaşa silinmir — hərəkətlər düzgün (eyni) məhsula köçürülür, sonra bu kart silinir. Qalıq da ora keçir.</div>
+        <label class="f">Hərəkətlər hansı məhsula köçürülsün?<input class="inp" id="ptg" list="ptgl" placeholder="Düzgün məhsulun adını yazın və siyahıdan seçin" autocomplete="off">
+        <datalist id="ptgl">${all.filter(p => p.id !== x.id).map(p => `<option value="${esc(p.name)} · kod ${p.code}"></option>`).join('')}</datalist></label>
+        ${same.length ? `<div class="chips">${same.map(p => `<button type="button" class="chip" data-tg="${esc(p.name)} · kod ${p.code}">kod ${p.code} · qalıq ${qtyf(p.qty)} · eyni ad</button>`).join('')}</div>` : ''}`
+        : '<div class="note">Bu məhsulun heç bir hərəkəti yoxdur — birbaşa silmək olar.</div>'}
+      <div class="row"><button class="btn danger" id="pdelok">Sil</button><button class="btn" id="px">Bağla</button></div>`;
+    box.querySelectorAll('[data-tg]').forEach(b => b.onclick = () => { document.getElementById('ptg').value = b.dataset.tg; });
+    document.getElementById('px').onclick = () => { box.hidden = true; };
+    document.getElementById('pdelok').onclick = async e => {
+      let tg = null;
+      if (refs.length) { const v = document.getElementById('ptg').value.trim(); tg = all.find(p => p.id !== x.id && `${p.name} · kod ${p.code}` === v); if (!tg) return toast('Məhsulu siyahıdan seçin', true); }
+      if (!confirm(tg ? `«${x.name}» (kod ${x.code}) məhsulunun bütün hərəkətləri kod ${tg.code} məhsuluna köçürülsün və bu kart silinsin?` : `«${x.name}» (kod ${x.code}) silinsin?`)) return;
+      e.target.disabled = true;
+      try {
+        if (tg) for (const r of refs) { const { error } = await sb.from(r.t).update({ product_id: tg.id }).eq('product_id', x.id); if (error) throw new Error(`${r.l}: ${error.message}`); }
+        const left = await prodRefCounts(x.id); if (left.length) throw new Error('Köçürülməmiş qaldı: ' + left.map(r => `${r.n} ${r.l}`).join(', '));
+        const { error } = await sb.from('products').delete().eq('id', x.id); if (error) throw error;
+        invalidate(); alertCache = null; toast(tg ? `Silindi, hərəkətlər kod ${tg.code} məhsuluna köçürüldü` : 'Məhsul silindi');
+        location.hash = tg ? '#mehsul/' + tg.id : '#anbar';
+      } catch (er) { e.target.disabled = false; fail(er); }
+    };
+  };
+}
 async function viewNewProduct() {
   const al = await alerts();
   mount('anbar', `<a class="back" href="#anbar">${ico('back', 16)} Anbar</a><h1>Yeni məhsul</h1>
