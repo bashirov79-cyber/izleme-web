@@ -2498,17 +2498,35 @@ function bindCustDocs(id) {
 const docBtns = (q, typs = ['qrp', 'hf', 'akt']) => typs.map(t => `<a class="btn" href="#sened-yarat/${t}/yeni?${q}">${GD_T[t][0]}</a>`).join('');
 
 /* ---------- Dəyişiklik jurnalı (yalnız rəhbər): kim, nə vaxt, nəyi dəyişib; ləğv edilmiş sənədlərin bərpası ---------- */
-const TBL_AZ = { orders: 'Sifariş', order_items: 'Sifariş sətri', stock_moves: 'Anbar hərəkəti', sales_lines: 'Satış sətri', purchase_lines: 'Alış sətri', ledger: 'Pul / borc', products: 'Məhsul', customers: 'Müştəri' };
+const TBL_AZ = { orders: 'Sifariş', order_items: 'Sifariş sətri', stock_moves: 'Anbar hərəkəti', sales_lines: 'Satış sətri', purchase_lines: 'Alış sətri', ledger: 'Pul / borc', products: 'Məhsul', customers: 'Müştəri',
+  contracts: 'Müqavilə', gen_docs: 'QRP / HF / Akt', offers: 'Qiymət təklifi', offer_catalog: 'Təklif kataloqu', offer_images: 'Təklif şəkli', app_settings: 'Parametrlər / rekvizitlər', app_assets: 'İmza / möhür / loqo' };
+const FIELD_AZ = { address: 'ünvan', amount: 'məbləğ', approved_at: 'təsdiq vaxtı', approved_by: 'təsdiqləyən', article: 'artikul', bank: 'bank', bank_code: 'bank kodu', bank_voen: 'bankın VÖEN-i',
+  base_date: 'əsas tarix', base_qty: 'əsas miqdar', code: 'kod', contact: 'əlaqə şəxsi', contract_date: 'müqavilə tarixi', contract_id: 'müqavilə', corr_account: 'müxbir hesab', created_by: 'yaradan',
+  currency: 'valyuta', customer_id: 'müştəri', customer_name: 'müştəri adı', data: 'məzmun', delivered_at: 'təhvil tarixi', delivery: 'çatdırılma', doc: 'sənəd', doc_date: 'sənəd tarixi',
+  doc_name: 'sənəddə ad', doc_name_gen: 'sənəddə ad (yiyəlik)', doc_no: 'sənəd №', due_date: 'ödəniş müddəti', end_date: 'bitmə tarixi', entry_date: 'tarix', extra_terms: 'əlavə şərtlər',
+  groups: 'qruplar', iban: 'IBAN', img_id: 'şəkil', imported: 'idxal', invoice_code: 'qaimə kodu', invoice_no: 'qaimə №', is_buyer: 'alıcı', is_supplier: 'tədarükçü', k: 'parametr', kind: 'növ',
+  lang: 'dil', legal_address: 'hüquqi ünvan', lines: 'sətirlər', mime: 'fayl növü', moved_at: 'hərəkət tarixi', name: 'ad', name_ru: 'ad (rusca)', needs_check: 'yoxlanmalı', no: '№', note: 'qeyd',
+  numless: 'nömrəsiz', offer_date: 'təklif tarixi', order_date: 'sifariş tarixi', order_id: 'sifariş', partner_id: 'kontragent', payment: 'ödəniş', payment_text: 'ödəniş şərti', phone: 'telefon',
+  place: 'yer', price: 'qiymət', product_id: 'məhsul', purchase_date: 'alış tarixi', qty: 'miqdar', ref: 'istinad', sale_date: 'satış tarixi', signer_full: 'imzalayan', signer_pos: 'vəzifə',
+  signer_pos_gen: 'vəzifə (yiyəlik)', signer_short: 'imzalayan (qısa)', source: 'mənbə', src: 'mənbə', src_label: 'mənbə adı', status: 'status', subtotal: 'cəm (ƏDV-siz)', supplier_doc: 'tədarükçü sənədi',
+  supplier_id: 'tədarükçü', swift: 'SWIFT', term: 'müddət', total: 'cəmi', typ: 'növ', unit: 'vahid', unit_price: 'vahid qiyməti', v: 'dəyər', valid_days: 'qüvvədə (gün)', vat: 'ƏDV', vat_amount: 'ƏDV məbləği',
+  vat_included: 'ƏDV daxil', vat_rate: 'ƏDV %', voen: 'VÖEN', voided: 'ləğv edilib', w: 'en', h: 'hündürlük', warranty: 'zəmanət', yr: 'il' };
 const OP_AZ = { INSERT: ['yaradılıb', 't-ok'], UPDATE: ['dəyişdirilib', 't-warn'], DELETE: ['silinib', 't-red'] };
 const SKIP_KEYS = new Set(['updated_at', 'created_at', 'id', 'search']);
+const fAz = k => FIELD_AZ[k] || k;
 const jdt = x => new Date(x).toLocaleString('ru-RU', { timeZone: 'Asia/Baku', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const docLink = d => { const t = (d || '').slice(0, 2); return DOC_T[t] ? `<a href="#senedler?${new URLSearchParams({ t, q: d })}">${esc(d)}</a>` : esc(d || '—'); };
 function auditDiff(a) {
   const o = a.old_row || {}, n = a.new_row || {};
-  const v = x => x === null || x === undefined ? '—' : typeof x === 'object' ? JSON.stringify(x) : String(x);
-  if (a.op === 'UPDATE') return Object.keys(n).filter(k => !SKIP_KEYS.has(k) && v(o[k]) !== v(n[k])).slice(0, 6).map(k => `<b>${esc(k)}</b>: ${esc(v(o[k]).slice(0, 60))} → ${esc(v(n[k]).slice(0, 60))}`).join('<br>');
+  const raw = x => x === null || x === undefined ? '' : typeof x === 'object' ? JSON.stringify(x) : String(x);
+  const v = x => x === null || x === undefined || x === '' ? '—' : x === true ? 'bəli' : x === false ? 'xeyr' : typeof x === 'object' ? '(məzmun)' : String(x);
+  if (a.op === 'UPDATE') {
+    const ch = Object.keys(n).filter(k => !SKIP_KEYS.has(k) && raw(o[k]) !== raw(n[k]));
+    return ch.slice(0, 8).map(k => typeof n[k] === 'object' && n[k] !== null || typeof o[k] === 'object' && o[k] !== null
+      ? `<b>${esc(fAz(k))}</b>: dəyişdirilib` : `<b>${esc(fAz(k))}</b>: ${esc(v(o[k]).slice(0, 60))} → ${esc(v(n[k]).slice(0, 60))}`).join('<br>') + (ch.length > 8 ? `<br>… və daha ${ch.length - 8} sahə` : '');
+  }
   const r = a.op === 'DELETE' ? o : n;
-  return ['name', 'product_name', 'qty', 'amount', 'price', 'kind', 'status', 'note'].filter(k => r[k] !== undefined && r[k] !== null && r[k] !== '').slice(0, 5).map(k => `<b>${esc(k)}</b>: ${esc(v(r[k]).slice(0, 60))}`).join(' · ');
+  return ['name', 'customer_name', 'k', 'qty', 'amount', 'price', 'total', 'kind', 'typ', 'status', 'v', 'note'].filter(k => r[k] !== undefined && r[k] !== null && r[k] !== '').slice(0, 5).map(k => `<b>${esc(fAz(k))}</b>: ${esc(v(r[k]).slice(0, 60))}`).join(' · ');
 }
 async function viewJournal(params) {
   const al = await alerts();
@@ -2516,13 +2534,18 @@ async function viewJournal(params) {
   if (!isAdmin()) { mount('panel', back + '<div class="empty">Jurnal yalnız rəhbər üçündür</div>', al); return; }
   const f = params.get('f') === 'hamisi' ? 'hamisi' : 'legv';
   const q = (params.get('q') || '').replace(/[,()*%]/g, ' ').trim(); const d1 = params.get('from') || ''; const d2 = params.get('to') || '';
-  const hq = o => '#jurnal?' + new URLSearchParams(Object.fromEntries(Object.entries({ f, q, from: d1, to: d2, ...o }).filter(([, v]) => v)));
+  const fu = params.get('u') || '', ft = params.get('t') || '', fo = params.get('op') || '';
+  const lim = Math.min(Math.max(+params.get('n') || 300, 300), 5000);
+  const hq = o => '#jurnal?' + new URLSearchParams(Object.fromEntries(Object.entries({ f, q, from: d1, to: d2, u: fu, t: ft, op: fo, ...o }).filter(([, v]) => v)));
   const chips = `<div class="chips">${[['legv', 'Ləğv edilmiş sənədlər'], ['hamisi', 'Bütün dəyişikliklər']].map(([k, l]) => `<a class="chip ${k === f ? 'on' : ''}" href="${hq({ f: k })}">${l}</a>`).join('')}</div>`;
   const filt = `<div class="fgrid" style="align-items:end">
       <label class="f" style="grid-column:span 2">Sənəd № və ya istifadəçi<input class="inp" id="q" type="search" placeholder="Məs.: PM-26-0419 və ya sales@" value="${esc(q)}"></label>
       <label class="f">Tarixdən<input class="inp" type="date" id="d1" value="${d1}"></label>
       <label class="f">Tarixədək<input class="inp" type="date" id="d2" value="${d2}"></label>
-      <div class="row"><button class="btn p" id="go">Göstər</button>${q || d1 || d2 ? `<a class="btn" href="${hq({ q: '', from: '', to: '' }).replace(/[?&]$/, '')}">Təmizlə</a>` : ''}</div></div>`;
+      ${f === 'hamisi' ? `<label class="f">İstifadəçi<select class="inp" id="fu"><option value="">Hamısı</option></select></label>
+      <label class="f">Bölmə<select class="inp" id="ft"><option value="">Hamısı</option>${Object.entries(TBL_AZ).map(([k, l]) => `<option value="${k}" ${k === ft ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label class="f">Əməliyyat<select class="inp" id="fo"><option value="">Hamısı</option>${Object.entries(OP_AZ).map(([k, [l]]) => `<option value="${k}" ${k === fo ? 'selected' : ''}>${l}</option>`).join('')}</select></label>` : ''}
+      <div class="row"><button class="btn p" id="go">Göstər</button>${q || d1 || d2 || fu || ft || fo ? `<a class="btn" href="${hq({ q: '', from: '', to: '', u: '', t: '', op: '' }).replace(/[?&]$/, '')}">Təmizlə</a>` : ''}</div></div>`;
   const range = qb => { if (d1) qb = qb.gte(f === 'legv' ? 'deleted_at' : 'at', d1); if (d2) qb = qb.lt(f === 'legv' ? 'deleted_at' : 'at', isoD(new Date(new Date(d2).getTime() + 86400000))); return qb; };
   let body;
   if (f === 'legv') {
@@ -2545,18 +2568,28 @@ async function viewJournal(params) {
       invalidate(); alertCache = null; toast(`${r.doc} bərpa edildi`); route();
     });
   } else {
-    let qb = sb.from('audit_log').select('*').order('id', { ascending: false }).limit(300);
-    if (q) qb = qb.or(`doc.ilike.*${q}*,user_email.ilike.*${q}*`);
-    const { data, error } = await range(qb); if (error) throw error;
-    body = `<div class="note">Son 300 dəyişiklik: kim, nə vaxt, hansı sənəd və nə dəyişib.</div>
+    const data = []; let more = false;
+    for (let off = 0; off < lim + 1; off += 1000) {
+      let qb = sb.from('audit_log').select('*').order('id', { ascending: false }).range(off, Math.min(off + 999, lim));
+      if (q) qb = qb.or(`doc.ilike.*${q}*,user_email.ilike.*${q}*`);
+      if (fu) qb = qb.eq('user_email', fu); if (ft) qb = qb.eq('tbl', ft); if (fo) qb = qb.eq('op', fo);
+      const { data: part, error } = await range(qb); if (error) throw error;
+      data.push(...part); if (part.length < Math.min(1000, lim + 1 - off)) break;
+    }
+    if (data.length > lim) { more = true; data.length = lim; }
+    const { data: us } = await sb.from('audit_log').select('user_email').order('id', { ascending: false }).limit(1000);
+    const users = [...new Set([fu, ...(us || []).map(x => x.user_email)].filter(Boolean))].sort();
+    body = `<div class="note">${data.length} dəyişiklik göstərilir (ən yenisi yuxarıda): kim, nə vaxt, hansı sənəd və nə dəyişib.</div>
       <section class="card tight"><div class="scroll"><table class="t"><thead><tr><th>Vaxt</th><th>İstifadəçi</th><th>Nə</th><th>Sənəd</th><th>Təfsilat</th></tr></thead><tbody>
       ${data.map(a => `<tr><td style="white-space:nowrap">${jdt(a.at)}</td><td>${esc((a.user_email || '').replace('@medigroup.az', ''))}</td>
         <td style="white-space:nowrap">${esc(TBL_AZ[a.tbl] || a.tbl)} <span class="tag ${OP_AZ[a.op]?.[1] || ''}">${OP_AZ[a.op]?.[0] || a.op}</span></td>
         <td style="white-space:nowrap">${docLink(a.doc)}</td><td style="font-size:12.5px">${auditDiff(a)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">Qeyd yoxdur</td></tr>'}
-      </tbody></table></div></section>`;
+      </tbody></table></div></section>${more ? `<div class="row" style="justify-content:center;margin:12px 0"><a class="btn" href="${hq({ n: lim + 300 })}">Daha çox göstər</a></div>` : ''}`;
     mount('panel', back + `<h1>Dəyişiklik jurnalı</h1>` + chips + filt + body, al);
+    const su = document.getElementById('fu'); su.innerHTML += users.map(u => `<option value="${esc(u)}" ${u === fu ? 'selected' : ''}>${esc(u.replace('@medigroup.az', ''))}</option>`).join('');
   }
-  const go = () => location.hash = hq({ q: document.getElementById('q').value.trim(), from: document.getElementById('d1').value, to: document.getElementById('d2').value });
+  const sv = id => document.getElementById(id)?.value || '';
+  const go = () => location.hash = hq({ q: sv('q').trim(), from: sv('d1'), to: sv('d2'), u: sv('fu'), t: sv('ft'), op: sv('fo'), n: '' });
   document.getElementById('go').onclick = go; document.getElementById('q').onkeydown = e => { if (e.key === 'Enter') go(); };
 }
 
