@@ -10,7 +10,9 @@ CONF="$HOME_DIR/.izleme-backup"
 OUT="$HOME_DIR/izleme-arxiv"
 LOG="$CONF/log"
 mkdir -p "$OUT" "$CONF"
-KEY=$(tr -d '\r\n ' < "$CONF/key" 2>/dev/null) || true
+# açar: cron əmrindəki IZLEME_KEY dəyişənindən və ya ~/.izleme-backup/key faylından
+KEY="${IZLEME_KEY:-}"
+[ -n "$KEY" ] || KEY=$(tr -d '\r\n ' < "$CONF/key" 2>/dev/null) || true
 [ -n "${KEY:-}" ] || { echo "$(date '+%F %T') XƏTA: açar faylı yoxdur" >> "$LOG"; exit 1; }
 TMP=$(mktemp -d) || exit 1
 trap 'rm -rf "$TMP"' EXIT
