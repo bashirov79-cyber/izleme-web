@@ -1869,17 +1869,20 @@ async function storeImage(blob, src) {
 
 async function viewOffers(params) {
   const f = params.get('f') || 'hamisi'; const q = (params.get('q') || '').replace(/[,()*%]/g, ' ').trim();
-  let qb = sb.from('offers').select('id,no,offer_date,customer_name,status,groups,created_by,created_at,currency,lang').order('offer_date', { ascending: false }).order('id', { ascending: false }).limit(300);
+  const L = params.get('l') || '', cn = params.get('c') || '';
+  let qb = sb.from('offers').select('id,no,offer_date,customer_name,status,groups,created_by,created_at,currency,lang').order('offer_date', { ascending: false }).order('id', { ascending: false }).limit(L || q ? 3000 : 300);
   if (f === 'aktiv') qb = qb.neq('status', 'legv'); else if (f === 'legv') qb = qb.eq('status', 'legv');
   if (q) qb = qb.or(`no.ilike.*${q}*,customer_name.ilike.*${q}*`);
-  const [{ data, error }, al] = await Promise.all([qb, alerts()]); if (error) throw error;
-  const hq = o => '#teklifler?' + new URLSearchParams(Object.fromEntries(Object.entries({ f, q, ...o }).filter(([, v]) => v && v !== 'hamisi')));
+  const [{ data: all, error }, al] = await Promise.all([qb, alerts()]); if (error) throw error;
+  const hq = o => '#teklifler?' + new URLSearchParams(Object.fromEntries(Object.entries({ f, q, l: L, c: cn, ...o }).filter(([, v]) => v && v !== 'hamisi')));
+  const lf = letterFilter(all.map(o => ({ ...o, customer_id: (o.customer_name || '').trim() || null })), L, cn || null, hq), data = lf.data;
   const cnt = o => (o.groups || []).reduce((t, g) => t + (g.items || []).length, 0);
   mount('teklifler', `
     <div class="head"><div><h1>Qiymət təklifləri</h1><div class="sub">${data.length} təklif · anbar və borclara təsir etmir</div></div><a class="btn p" href="#teklif/yeni">+ Yeni təklif</a></div>
     <div class="fgrid" style="align-items:end"><label class="f" style="grid-column:span 2">Müştəri və ya təklif №<input class="inp" id="q" type="search" value="${esc(q)}" placeholder="Ad və ya MG-2026-…"></label>
-      <div class="row"><button class="btn p" id="go">Göstər</button>${q ? `<a class="btn" href="${hq({ q: '' })}">Təmizlə</a>` : ''}</div></div>
+      <div class="row"><button class="btn p" id="go">Göstər</button>${q || L ? `<a class="btn" href="${hq({ q: '', l: '', c: '' })}">Təmizlə</a>` : ''}</div></div>
     <div class="chips">${[['hamisi', 'Hamısı'], ['aktiv', 'Aktiv'], ['legv', 'Ləğv edilən']].map(([k, l]) => `<a class="chip ${k === f ? 'on' : ''}" href="${hq({ f: k })}">${l}</a>`).join('')}</div>
+    ${lf.html}
     <section class="card tight"><div class="list">${data.map(o => `<a class="li" href="#teklif/${o.id}"><span class="m"><span class="d"><b>${esc(o.no)}</b> · ${dtfmt(o.offer_date, o.created_at)} · ${esc((o.created_by || '').replace('@medigroup.az', ''))}${o.lang === 'en' ? ' · EN' : ''}</span><span class="t">${esc(o.customer_name || '—')}</span></span>
       <span class="r"><span class="tag ${OFFER_ST[o.status][1]}">${OFFER_ST[o.status][0]}</span><span class="d">${cnt(o)} məhsul · ${esc(o.currency)}</span></span></a>`).join('') || '<div class="empty">Təklif yoxdur</div>'}</div></section>`, al);
   const go = () => location.hash = hq({ q: document.getElementById('q').value.trim() });
@@ -2216,23 +2219,28 @@ const kindGuess = ls => { const s = ls.filter(l => l.service).length; return !ls
 // ---- siyahı: müqavilələr və sənədlər ----
 async function viewContracts(params) {
   const f = params.get('f') || 'muqavile'; const q = (params.get('q') || '').trim();
+  const L = params.get('l') || '', cid = +params.get('c') || null;
   const [al, cust] = await Promise.all([alerts(), loadCustomers()]);
   const cm = new Map(cust.map(c => [c.id, c.name]));
   let rows;
-  if (f === 'muqavile') { const { data, error } = await sb.from('contracts').select('*').order('contract_date', { ascending: false }).order('id', { ascending: false }).limit(500); if (error) throw error; rows = data; }
-  else { const { data, error } = await sb.from('gen_docs').select('*').eq('typ', f).order('doc_date', { ascending: false }).order('id', { ascending: false }).limit(500); if (error) throw error; rows = data; }
+  const lim = L || q ? 5000 : 500;
+  if (f === 'muqavile') { const { data, error } = await sb.from('contracts').select('*').order('contract_date', { ascending: false }).order('id', { ascending: false }).limit(lim); if (error) throw error; rows = data; }
+  else { const { data, error } = await sb.from('gen_docs').select('*').eq('typ', f).order('doc_date', { ascending: false }).order('id', { ascending: false }).limit(lim); if (error) throw error; rows = data; }
+  const allRows = rows;
   const nq = norm(q); if (nq) rows = rows.filter(r => norm(`${r.no || ''} ${cm.get(r.customer_id) || ''} ${r.src_label || ''}`).includes(nq));
-  const hq = o => '#muqavileler?' + new URLSearchParams(Object.fromEntries(Object.entries({ f, q, ...o }).filter(([, v]) => v)));
+  const hq = o => '#muqavileler?' + new URLSearchParams(Object.fromEntries(Object.entries({ f, q, l: L, c: cid || '', ...o }).filter(([, v]) => v)));
+  const lf = letterFilter(rows.map(r => ({ ...r, customer_name: cm.get(r.customer_id) || '' })), L, cid, hq); rows = lf.data;
   const row = r => f === 'muqavile'
     ? `<a class="li" href="#muqavile/${r.id}"><span class="m"><span class="d"><b>${esc(ctNo(r))}</b> · ${dtfmt(r.contract_date, r.imported ? null : r.created_at)} · ${KIND_AZ[r.kind]} · ${r.term === 'uzun' ? 'uzunmüddətli' : 'birdəfəlik'}${r.imported ? ' · köhnə (kağız)' : ''}</span><span class="t">${esc(cm.get(r.customer_id) || '—')}</span></span>
-       <span class="r">${r.status === 'legv' ? '<span class="tag t-grey">Ləğv</span>' : r.term === 'uzun' ? ctTag(r, rows) : `<span class="amt">${money(linesTotal(r.lines || [], r.vat))}</span>`}</span></a>`
+       <span class="r">${r.status === 'legv' ? '<span class="tag t-grey">Ləğv</span>' : r.term === 'uzun' ? ctTag(r, allRows) : `<span class="amt">${money(linesTotal(r.lines || [], r.vat))}</span>`}</span></a>`
     : `<a class="li" href="#sened-yarat/${f}/${r.id}"><span class="m"><span class="d">${r.no ? `<b>№ ${esc(r.no)}</b> · ` : ''}${dtfmt(r.doc_date, r.created_at)}${r.src_label ? ' · ' + esc(r.src_label) : ''}</span><span class="t">${esc(cm.get(r.customer_id) || '—')}</span></span>
        <span class="r">${r.status === 'legv' ? '<span class="tag t-grey">Ləğv</span>' : `<span class="amt">${money(r.total)}</span>`}</span></a>`;
   mount('muqavileler', `
     <div class="head"><div><h1>Müqavilələr və sənədlər</h1><div class="sub">Word və PDF · anbar və borclara təsir etmir</div></div>
       <div class="row"><a class="btn p" href="#muqavile/yeni">+ Müqavilə</a><a class="btn" href="#muqavile/yeni?imp=1">+ Kənar və ya köhnə müqaviləni qeyd et</a></div></div>
-    <div class="fgrid" style="align-items:end"><label class="f" style="grid-column:span 2">Müştəri və ya nömrə<input class="inp" id="q" type="search" value="${esc(q)}"></label><div class="row"><button class="btn p" id="go">Göstər</button></div></div>
-    <div class="chips">${[['muqavile', 'Müqavilələr'], ['qrp', 'QRP'], ['hf', 'Hesab-fakturalar'], ['akt', 'Təhvil-təslim aktları']].map(([k, l]) => `<a class="chip ${k === f ? 'on' : ''}" href="${hq({ f: k, q: '' })}">${l}</a>`).join('')}</div>
+    <div class="fgrid" style="align-items:end"><label class="f" style="grid-column:span 2">Müştəri və ya nömrə<input class="inp" id="q" type="search" value="${esc(q)}"></label><div class="row"><button class="btn p" id="go">Göstər</button>${q || L ? `<a class="btn" href="${hq({ q: '', l: '', c: '' })}">Təmizlə</a>` : ''}</div></div>
+    <div class="chips">${[['muqavile', 'Müqavilələr'], ['qrp', 'QRP'], ['hf', 'Hesab-fakturalar'], ['akt', 'Təhvil-təslim aktları']].map(([k, l]) => `<a class="chip ${k === f ? 'on' : ''}" href="${hq({ f: k, q: '', l: '', c: '' })}">${l}</a>`).join('')}</div>
+    ${lf.html}
     ${f === 'muqavile' ? '' : `<div class="note">QRP, hesab-faktura və akt sifarişin və ya satış qaiməsinin səhifəsindəki düymələrlə yaranır (məlumat oradan gəlir). Mənbəsiz sənəd üçün: <a href="#sened-yarat/${f}/yeni">+ ${GD_T[f][1]} (əl ilə)</a></div>`}
     <section class="card tight"><div class="list">${rows.map(row).join('') || '<div class="empty">Qeyd yoxdur</div>'}</div></section>`, al);
   const go = () => location.hash = hq({ q: document.getElementById('q').value.trim() });
@@ -2530,6 +2538,45 @@ function auditDiff(a) {
   const r = a.op === 'DELETE' ? o : n;
   return ['name', 'customer_name', 'k', 'qty', 'amount', 'price', 'total', 'kind', 'typ', 'status', 'v', 'note'].filter(k => r[k] !== undefined && r[k] !== null && r[k] !== '').slice(0, 5).map(k => `<b>${esc(fAz(k))}</b>: ${esc(v(vAz(k, r[k])).slice(0, 60))}`).join(' · ');
 }
+const auditRow = a => `<tr><td style="white-space:nowrap">${jdt(a.at)}</td><td>${esc((a.user_email || '').replace('@medigroup.az', ''))}</td>
+        <td style="white-space:nowrap">${esc(TBL_AZ[a.tbl] || a.tbl)} <span class="tag ${OP_AZ[a.op]?.[1] || ''}">${OP_AZ[a.op]?.[0] || a.op}</span></td>
+        <td style="white-space:nowrap">${docLink(a.doc)}</td><td style="font-size:12.5px">${auditDiff(a)}</td></tr>`;
+// Kartın altında «Dəyişiklik tarixçəsi» (yalnız rəhbər): sifariş, məhsul, müştəri, sənəd, təklif, müqavilə, QRP/HF/akt
+const pq_ = x => `"${String(x).replace(/["\\]/g, '')}"`;
+async function histFilter(view, id, id2, params) {
+  const n = x => /^\d+$/.test(String(x || '')) ? +x : null;
+  if (view === 'sifaris' && n(id)) {
+    const { data: o } = await sb.from('orders').select('no,invoice_code').eq('id', n(id)).maybeSingle();
+    return [`and(tbl.eq.orders,row_id.eq.${n(id)})`, `new_row->>order_id.eq.${n(id)}`, `old_row->>order_id.eq.${n(id)}`, ...(o?.invoice_code ? [`doc.eq.${pq_(o.invoice_code)}`] : [])].join(',');
+  }
+  if (view === 'mehsul' && n(id)) return `and(tbl.eq.products,row_id.eq.${n(id)})`;
+  if (view === 'musteri' && n(id)) return `and(tbl.eq.customers,row_id.eq.${n(id)})`;
+  if (view === 'teklif' && n(id)) return `and(tbl.eq.offers,row_id.eq.${n(id)})`;
+  if (view === 'muqavile' && n(id)) return `and(tbl.eq.contracts,row_id.eq.${n(id)})`;
+  if (view === 'sened-yarat' && n(id2)) return `and(tbl.eq.gen_docs,row_id.eq.${n(id2)})`;
+  if (view === 'sened' && params.get('d') && !/^MGP/.test(params.get('d'))) return `doc.eq.${pq_(params.get('d'))}`;
+  return null;
+}
+function addHistory(view, id, id2, params, hash) {
+  if (!isAdmin() || !['sifaris', 'mehsul', 'musteri', 'teklif', 'muqavile', 'sened-yarat', 'sened'].includes(view)) return;
+  if (view === 'sened' && /^MGP/.test(params.get('d') || '')) return;
+  const wrap = $app.querySelector('.main .wrap'); if (!wrap || location.hash !== hash) return;
+  const sec = document.createElement('section'); sec.className = 'card tight noprint'; sec.style.marginTop = '16px';
+  sec.innerHTML = `<div class="card" style="border:0;padding-bottom:6px"><div class="head"><h2>Dəyişiklik tarixçəsi</h2><button class="btn sm" type="button">Göstər</button></div>
+    <div class="note" style="margin:0">Kim, nə vaxt, nəyi dəyişib (yalnız rəhbər görür)</div></div><div class="hbody"></div>`;
+  wrap.append(sec);
+  const btn = sec.querySelector('button');
+  btn.onclick = async () => {
+    btn.disabled = true; btn.textContent = 'Yüklənir…';
+    try {
+      const f = await histFilter(view, id, id2, params); if (!f) { btn.remove(); return; }
+      const { data, error } = await sb.from('audit_log').select('*').or(f).order('id', { ascending: false }).limit(500); if (error) throw error;
+      sec.querySelector('.hbody').innerHTML = data.length ? `<div class="scroll"><table class="t"><thead><tr><th>Vaxt</th><th>İstifadəçi</th><th>Nə</th><th>Sənəd</th><th>Təfsilat</th></tr></thead><tbody>${data.map(auditRow).join('')}</tbody></table></div>`
+        : '<div class="empty">Qeyd yoxdur (jurnal 27.10.2026-dan aparılır)</div>';
+      btn.remove();
+    } catch (e) { btn.disabled = false; btn.textContent = 'Göstər'; fail(e); }
+  };
+}
 async function viewJournal(params) {
   const al = await alerts();
   const back = `<a class="back" href="#hesab">${ico('back', 16)} Hesab</a>`;
@@ -2583,9 +2630,7 @@ async function viewJournal(params) {
     const users = [...new Set([fu, ...(us || []).map(x => x.user_email)].filter(Boolean))].sort();
     body = `<div class="note">${data.length} dəyişiklik göstərilir (ən yenisi yuxarıda): kim, nə vaxt, hansı sənəd və nə dəyişib.</div>
       <section class="card tight"><div class="scroll"><table class="t"><thead><tr><th>Vaxt</th><th>İstifadəçi</th><th>Nə</th><th>Sənəd</th><th>Təfsilat</th></tr></thead><tbody>
-      ${data.map(a => `<tr><td style="white-space:nowrap">${jdt(a.at)}</td><td>${esc((a.user_email || '').replace('@medigroup.az', ''))}</td>
-        <td style="white-space:nowrap">${esc(TBL_AZ[a.tbl] || a.tbl)} <span class="tag ${OP_AZ[a.op]?.[1] || ''}">${OP_AZ[a.op]?.[0] || a.op}</span></td>
-        <td style="white-space:nowrap">${docLink(a.doc)}</td><td style="font-size:12.5px">${auditDiff(a)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">Qeyd yoxdur</td></tr>'}
+      ${data.map(auditRow).join('') || '<tr><td colspan="5" class="empty">Qeyd yoxdur</td></tr>'}
       </tbody></table></div></section>${more ? `<div class="row" style="justify-content:center;margin:12px 0"><a class="btn" href="${hq({ n: lim + 300 })}">Daha çox göstər</a></div>` : ''}`;
     mount('panel', back + `<h1>Dəyişiklik jurnalı</h1>` + chips + filt + body, al);
     const su = document.getElementById('fu'); su.innerHTML += users.map(u => `<option value="${esc(u)}" ${u === fu ? 'selected' : ''}>${esc(u.replace('@medigroup.az', ''))}</option>`).join('');
@@ -2601,7 +2646,7 @@ async function route() {
   if (needPassword) return renderSetPassword();
   if (location.hash.includes('access_token=')) { history.replaceState(null, '', location.pathname + '#panel'); }
   const [path, qs] = (location.hash.slice(1) || 'panel').split('?'); const params = new URLSearchParams(qs || '');
-  const [view, id, id2] = path.split('/');
+  const [view, id, id2] = path.split('/'); const hash0 = location.hash;
   try {
     if (view === 'panel') await viewPanel();
     else if (view === 'sifarisler') await viewOrders(params);
@@ -2636,6 +2681,7 @@ async function route() {
     else if (view === 'muqavile') await viewContract(id, params);
     else if (view === 'sened-yarat') await viewGenDoc(id, id2, params);
     else location.hash = '#panel';
+    addHistory(view, id, id2, params, hash0);
     window.scrollTo(0, 0);
   } catch (e) { fail(e); }
 }
