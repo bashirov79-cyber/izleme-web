@@ -243,10 +243,11 @@ const withSearch = arr => arr.map(x => (x._s ??= norm(`${x.name} ${x.code ?? ''}
 async function viewPanel() {
   const [p, c, al] = await Promise.all([loadProducts(), loadCustomers(), alerts()]);
   const monthStart = today().slice(0, 8) + '01';
-  const [{ data: orders }, rep] = await Promise.all([
+  const [{ data: orders }, rep, { data: openIt }] = await Promise.all([
     sb.from('v_orders').select('*').in('status', ['teklif', 'tesdiq', 'sifaris']).order('created_at', { ascending: false }),
-    reportData(monthStart, today(), null)
+    reportData(monthStart, today(), null), sb.from('v_open_items').select('customer_id,customer_name,entry_date,open_amount,state')
   ]);
+  const DL = debtLights(openIt);
   const red = p.filter(x => x.status === 'qirmizi'), urgent = p.filter(x => x.status === 'bitib_tecili').sort((a, b) => b.sold_12m - a.sold_12m);
   const late = c.filter(x => x.overdue >= 1).sort((a, b) => b.overdue - a.overdue);
   const overdue = late.reduce((s, x) => s + Number(x.overdue), 0);
@@ -263,7 +264,7 @@ async function viewPanel() {
     <div class="head"><div><h1>Panel</h1><div class="sub">${esc(d)}</div></div></div>
     <div class="kpis">
       <a class="kpi brand" href="#sifarisler"><span class="l">Keçirilməmiş sifarişlər</span><span class="v">${orders?.length || 0}</span><span class="s">qaralama</span></a>
-      <a class="kpi ${overdue >= 1 ? 'red' : ''}" href="#odenisler"><span class="l">Gecikən ödəniş</span><span class="v">${money0(overdue)}</span><span class="s">${late.length} müştəri · cəmi alınacaq ${money0(recv)}</span></a>
+      <a class="kpi ${DL.tot.qirmizi >= 1 ? 'red' : ''}" href="#odenisler?f=qirmizi"><span class="l">🔴 60+ gün borc</span><span class="v">${money0(DL.tot.qirmizi)}</span><span class="s">${DL.cnt.qirmizi} müştəri · 🟡 31–60: ${money0(DL.tot.sari)} · 🟢 0–30: ${money0(DL.tot.yasil)}</span></a>
       <a class="kpi ${al.anbar ? 'red' : ''}" href="#anbar"><span class="l">Anbar xəbərdarlığı</span><span class="v">${al.anbar} məhsul</span><span class="s">${red.length} azalır · ${urgent.length} bitib</span></a>
       <a class="kpi" href="#hesabatlar"><span class="l">Bu ay satış</span><span class="v">${money0(monthSales)}</span><span class="s">ödənilib: ${money0(rep.paidIn)} · hesabata bax</span></a>
     </div>
@@ -1065,7 +1066,7 @@ async function viewCustomer(id) {
     sb.from('v_orders').select('*').eq('customer_id', id).order('created_at', { ascending: false }).limit(50), alerts()]);
   if (error) throw error;
   const bt = BTYPE[x.balance_type];
-  const stateTag = o => o.state === 'gecikir' ? `<span class="tag t-red">${o.late_days} gün gecikir</span>` : o.state === 'kohne' ? '<span class="tag t-grey">2023-dən əvvəl</span>' : o.state === 'vaxti_catmayib' ? `<span class="tag t-ok">müddət ${dfmt(o.due_date)}</span>` : '';
+  const stateTag = o => o.state === 'kohne' ? '<span class="tag t-grey">2023-dən əvvəl</span>' : o.entry_date ? lightTag(lightOf(o.entry_date), `${ageDays(o.entry_date)} gün${o.state === 'gecikir' ? ` · ${o.late_days} gün gecikir` : ` · müddət ${dfmt(o.due_date)}`}`) : '';
   mount('musteriler', `<a class="back" href="#musteriler">${ico('back', 16)} Müştərilər</a>
     <div class="head"><div><h1>${esc(x.name)}</h1><div class="sub">kod ${esc(x.code ?? '—')} · ${[x.is_buyer && 'alıcı', x.is_supplier && 'tədarükçü'].filter(Boolean).join(', ')}</div></div>
       <div class="row">${x.phone ? `<a class="btn" href="tel:${esc(x.phone)}">Zəng</a><a class="btn" href="https://wa.me/${esc(x.phone.replace(/\D/g, ''))}" target="_blank" rel="noopener">WhatsApp</a>` : ''}<a class="btn p" href="#cixaris/${x.id}">Hesab çıxarışı</a><a class="btn" href="#hesabatlar?c=${x.id}&from=2023-01-01">Hesabat</a>${x.is_buyer || !x.is_supplier ? `<a class="btn" href="#odenis-yeni?c=${x.id}">+ Pul mədaxili</a>` : ''}${x.is_supplier ? `<a class="btn" href="#odenis-yeni?t=PX&c=${x.id}">+ Pul məxarici</a>` : ''}<a class="btn p" href="#yeni-sifaris?c=${x.id}">+ Sifariş</a><button class="btn" id="cren">Düzəliş et</button>${isAdmin() ? `<button class="btn danger" id="cdel">Ləğv et</button>` : ''}</div></div>
@@ -1240,8 +1241,40 @@ async function viewNewCustomer() {
 }
 
 /* ---------- ÖDƏNİŞLƏR ---------- */
+/* ---------- Borc svetoforu: qaimə tarixindən keçən gün (0–30 yaşıl · 31–60 sarı · 60+ qırmızı) ---------- */
+const LIGHT = { yasil: ['0–30 gün', '#11806F', 'var(--ok-bg)', 'var(--ok)'], sari: ['31–60 gün', '#E3A008', '#FEF6DC', '#8A5A00'], qirmizi: ['60+ gün', '#C81E1E', 'var(--red-bg)', 'var(--red)'] };
+const bakuToday = () => new Date(new Date().getTime() + 4 * 3600e3).toISOString().slice(0, 10);
+const ageDays = d => d ? Math.max(0, Math.round((new Date(bakuToday()) - new Date(String(d).slice(0, 10))) / 864e5)) : null;
+const lightOf = d => { const a = ageDays(d); return a == null ? 'yasil' : a <= 30 ? 'yasil' : a <= 60 ? 'sari' : 'qirmizi'; };
+const lightDot = k => `<span class="dotc" style="background:${LIGHT[k][1]}"></span>`;
+const lightTag = (k, txt) => `<span class="tag" style="background:${LIGHT[k][2]};color:${LIGHT[k][3]}">${txt}</span>`;
+// açıq qaimələr → müştəri üzrə svetofor (2023-dən əvvəlki köhnə borclar ayrıca qalır)
+function debtLights(open) {
+  const by = new Map(), tot = { yasil: 0, sari: 0, qirmizi: 0 }, cnt = { yasil: new Set(), sari: new Set(), qirmizi: new Set() };
+  for (const o of open || []) {
+    const a = Number(o.open_amount) || 0; if (a <= 0.005 || o.state === 'kohne') continue;
+    const k = lightOf(o.entry_date), age = ageDays(o.entry_date) ?? 0;
+    let g = by.get(o.customer_id); if (!g) by.set(o.customer_id, g = { id: o.customer_id, name: o.customer_name, yasil: 0, sari: 0, qirmizi: 0, sum: 0, n: 0, oldest: 0 });
+    g[k] += a; g.sum += a; g.n++; g.oldest = Math.max(g.oldest, age); tot[k] += a; cnt[k].add(o.customer_id);
+  }
+  const rank = g => g.qirmizi > 0.005 ? 2 : g.sari > 0.005 ? 1 : 0;
+  const list = [...by.values()].map(g => ({ ...g, worst: ['yasil', 'sari', 'qirmizi'][rank(g)] })).sort((a, b) => rank(b) - rank(a) || b.oldest - a.oldest);
+  return { list, tot, cnt: { yasil: cnt.yasil.size, sari: cnt.sari.size, qirmizi: cnt.qirmizi.size } };
+}
+// bizim borcumuz (tədarükçülərə): mənfi yazılışlar borc, müsbətlər (ödənişimiz) ən köhnə borcu bağlayır
+function payableItems(led) {
+  const by = new Map(); for (const l of led) { if (!by.has(l.customer_id)) by.set(l.customer_id, []); by.get(l.customer_id).push(l); }
+  const out = [];
+  for (const [cid, arr] of by) {
+    arr.sort((a, b) => String(a.entry_date).localeCompare(String(b.entry_date)));
+    const debts = arr.filter(l => Number(l.amount) < 0).map(l => ({ ...l, open: -Number(l.amount) }));
+    let credit = arr.filter(l => Number(l.amount) > 0).reduce((t, l) => t + Number(l.amount), 0);
+    for (const d of debts) { const u = Math.min(d.open, credit); d.open -= u; credit -= u; if (d.open > 0.005) out.push({ customer_id: cid, entry_date: d.entry_date, open_amount: d.open, state: 'x' }); }
+  }
+  return out;
+}
 async function viewPayments(params) {
-  const f = params.get('f') || 'gecikir'; const q = norm(params.get('q') || '');
+  const f = params.get('f') || 'hamisi'; const q = norm(params.get('q') || '');
   const [{ data: open, error }, c, al] = await Promise.all([sb.from('v_open_items').select('*').order('entry_date'), loadCustomers(), alerts()]);
   if (error) throw error;
   const groups = { gecikir: [], vaxti_catmayib: [], kohne: [] };
@@ -1250,16 +1283,33 @@ async function viewPayments(params) {
   groups.gecikir.sort((a, b) => b.late - a.late); groups.vaxti_catmayib.sort((a, b) => String(a.due).localeCompare(String(b.due))); groups.kohne.sort((a, b) => b.sum - a.sum);
   const tot = k => groups[k].reduce((s, x) => s + x.sum, 0);
   const avans = c.filter(x => x.balance_type === 'avans'), biz = c.filter(x => x.balance_type === 'biz_borcluyuq' || x.balance_type === 'menfi');
-  const chips = [['gecikir', `Gecikən · ${money0(tot('gecikir'))}`], ['vaxti_catmayib', `Vaxtı çatmayıb · ${money0(tot('vaxti_catmayib'))}`], ['kohne', `2023-dən əvvəl · ${money0(tot('kohne'))}`], ['avans', `Avanslar (${avans.length})`], ['biz', `Biz borcluyuq (${biz.length})`]];
+  const L = debtLights(open);
+  const chips = [['hamisi', `Hamısı · ${money0(L.tot.yasil + L.tot.sari + L.tot.qirmizi)}`], ['yasil', `🟢 0–30 gün · ${money0(L.tot.yasil)}`], ['sari', `🟡 31–60 gün · ${money0(L.tot.sari)}`], ['qirmizi', `🔴 60+ gün · ${money0(L.tot.qirmizi)}`], ['kohne', `2023-dən əvvəl · ${money0(tot('kohne'))}`], ['avans', `Avanslar (${avans.length})`], ['biz', `Biz borcluyuq (${biz.length})`]];
   let body;
-  if (q) { for (const k in groups) groups[k] = groups[k].filter(g => norm(g.name).includes(q)); }
-  if (f === 'avans' || f === 'biz') body = (f === 'avans' ? avans : biz).filter(x => !q || norm(x.name).includes(q)).sort((a, b) => a.balance - b.balance).map(custRow).join('');
-  else body = groups[f].map(g => `<a class="li" href="#musteri/${g.id}"><span class="dotc" style="background:${f === 'gecikir' ? 'var(--red-bar)' : f === 'kohne' ? '#A9B4BF' : 'var(--ok-bar)'}"></span><span class="m"><span class="t">${esc(g.name)}</span><span class="d">${g.n} satış${f === 'vaxti_catmayib' ? ' · ən yaxın müddət ' + dfmt(g.due) : ''}</span></span><span class="r"><span class="amt">${money(g.sum)}</span>${f === 'gecikir' ? `<span class="tag t-red">${g.late} gün gecikir</span>` : ''}</span></a>`).join('');
+  if (q) { for (const k in groups) groups[k] = groups[k].filter(g => norm(g.name).includes(q)); L.list = L.list.filter(g => norm(g.name).includes(q)); }
+  const lightRow = g => `<a class="li" href="#musteri/${g.id}">${lightDot(g.worst)}<span class="m"><span class="t">${esc(g.name)}</span><span class="d">${g.n} qaimə · ən köhnəsi ${g.oldest} gün</span></span>
+    <span class="r"><span class="amt">${money(LIGHT[f] ? g[f] : g.sum)}</span><span class="d">${['yasil', 'sari', 'qirmizi'].filter(k => g[k] > 0.005).map(k => `<span style="color:${LIGHT[k][3]};font-weight:600">${k === 'yasil' ? '🟢' : k === 'sari' ? '🟡' : '🔴'} ${money0(g[k])}</span>`).join(' · ')}</span></span></a>`;
+  let PL = null;
+  if (f === 'biz' || f.startsWith('biz_')) {
+    const led = biz.length ? await fetchAll(() => sb.from('ledger').select('customer_id,entry_date,amount').eq('voided', false).in('customer_id', biz.map(x => x.id)).order('id')) : [];
+    const cn = new Map(c.map(x => [x.id, x.name]));
+    PL = debtLights(payableItems(led).map(o => ({ ...o, customer_name: cn.get(o.customer_id) || '' })));
+    if (q) PL.list = PL.list.filter(g => norm(g.name).includes(q));
+    const fk = f.slice(4);
+    body = `<div class="kpis">${['yasil', 'sari', 'qirmizi'].map(k => `<a class="kpi" href="#odenisler?f=biz_${k}" style="background:${LIGHT[k][2]};border-color:${LIGHT[k][1]}${fk === k ? ';box-shadow:0 0 0 2px ' + LIGHT[k][1] : ''}"><span class="l" style="color:${LIGHT[k][3]}">Bizim borc · ${k === 'yasil' ? '🟢' : k === 'sari' ? '🟡' : '🔴'} ${LIGHT[k][0]}</span><span class="v" style="color:${LIGHT[k][3]}">${money0(PL.tot[k])}</span><span class="s" style="color:${LIGHT[k][3]}">${PL.cnt[k]} tədarükçü</span></a>`).join('')}</div>
+      <div class="note" style="margin:8px 12px">Tədarükçüyə borcumuz: günlər alış qaiməsinin tarixindən sayılır, ödənişimiz ən köhnə alışı bağlayır.${fk ? ` <a href="#odenisler?f=biz">Hamısını göstər</a>` : ''}</div>` +
+      PL.list.filter(g => !LIGHT[fk] || g[fk] > 0.005).sort((a, b) => LIGHT[fk] ? b[fk] - a[fk] : 0).map(g => `<a class="li" href="#musteri/${g.id}">${lightDot(g.worst)}<span class="m"><span class="t">${esc(g.name)}</span><span class="d">${g.n} alış · ən köhnəsi ${g.oldest} gün</span></span>
+        <span class="r"><span class="amt">${money(LIGHT[fk] ? g[fk] : g.sum)}</span><span class="d">${['yasil', 'sari', 'qirmizi'].filter(k => g[k] > 0.005).map(k => `<span style="color:${LIGHT[k][3]};font-weight:600">${k === 'yasil' ? '🟢' : k === 'sari' ? '🟡' : '🔴'} ${money0(g[k])}</span>`).join(' · ')}</span></span></a>`).join('');
+  }
+  else if (f === 'avans') body = avans.filter(x => !q || norm(x.name).includes(q)).sort((a, b) => a.balance - b.balance).map(custRow).join('');
+  else if (f === 'hamisi' || LIGHT[f]) body = L.list.filter(g => f === 'hamisi' || g[f] > 0.005).sort((a, b) => LIGHT[f] ? b[f] - a[f] : 0).map(lightRow).join('');
+  else body = (groups[f] || []).map(g => `<a class="li" href="#musteri/${g.id}"><span class="dotc" style="background:${f === 'gecikir' ? 'var(--red-bar)' : f === 'kohne' ? '#A9B4BF' : 'var(--ok-bar)'}"></span><span class="m"><span class="t">${esc(g.name)}</span><span class="d">${g.n} satış${f === 'vaxti_catmayib' ? ' · ən yaxın müddət ' + dfmt(g.due) : ''}</span></span><span class="r"><span class="amt">${money(g.sum)}</span>${f === 'gecikir' ? `<span class="tag t-red">${g.late} gün gecikir</span>` : ''}</span></a>`).join('');
   mount('odenisler', `<div class="head"><div><h1>Ödənişlər</h1><div class="sub">Ödəniş müddəti: satışdan 30 gün</div></div><div class="row"><a class="btn" href="#odenis-yeni?t=PX">Ödəniş et (tədarükçüyə)</a><a class="btn p" href="#odenis-yeni">+ Ödəniş qəbul et</a></div></div>
     <div class="kpis"><div class="kpi"><span class="l">Cəmi alınacaq</span><span class="v">${money0(tot('gecikir') + tot('vaxti_catmayib') + tot('kohne'))}</span></div>
-      <div class="kpi red"><span class="l">Gecikən</span><span class="v">${money0(tot('gecikir'))}</span><span class="s">${groups.gecikir.length} müştəri</span></div></div>
+      ${['yasil', 'sari', 'qirmizi'].map(k => `<a class="kpi" href="#odenisler?f=${k}" style="background:${LIGHT[k][2]};border-color:${LIGHT[k][1]}${f === k ? ';box-shadow:0 0 0 2px ' + LIGHT[k][1] : ''}"><span class="l" style="color:${LIGHT[k][3]}">${k === 'yasil' ? '🟢' : k === 'sari' ? '🟡' : '🔴'} ${LIGHT[k][0]}</span><span class="v" style="color:${LIGHT[k][3]}">${money0(L.tot[k])}</span><span class="s" style="color:${LIGHT[k][3]}">${L.cnt[k]} müştəri</span></a>`).join('')}</div>
+    <div class="note">Günlər qaimə tarixindən sayılır: ilk 30 gün ödəniş müddətidir (yaşıl), 31–60 gün sarı, 60 gündən çox qırmızı. Ödəniş ən köhnə qaiməni bağlayır.</div>
     <label class="search">${ico('search', 18)}<input id="q" type="search" placeholder="Müştəri adı ilə axtar" value="${esc(params.get('q') || '')}"></label>
-    <div class="chips">${chips.map(([k, l]) => `<a class="chip ${k === f ? 'on' : ''}" href="#odenisler?f=${k}${q ? '&q=' + encodeURIComponent(params.get('q')) : ''}">${l}</a>`).join('')}</div>
+    <div class="chips">${chips.map(([k, l]) => `<a class="chip ${k === f || (k === 'biz' && f.startsWith('biz_')) ? 'on' : ''}" href="#odenisler?f=${k}${q ? '&q=' + encodeURIComponent(params.get('q')) : ''}">${l}</a>`).join('')}</div>
     <section class="card tight"><div class="list">${body || '<div class="empty">Siyahı boşdur</div>'}</div></section>`, al);
   const qi = document.getElementById('q'); let tm;
   qi.oninput = () => { clearTimeout(tm); tm = setTimeout(() => location.hash = `#odenisler?f=${f}&q=${encodeURIComponent(qi.value)}`, 500); };
