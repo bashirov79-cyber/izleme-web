@@ -276,7 +276,7 @@ async function viewPanel() {
 }
 function orderRow(o) {
   return `<a class="li" href="#sifaris/${o.id}"><span class="m"><span class="d">${esc(o.no)} · ${dtfmt(o.order_date, o.created_at)}</span><span class="t">${esc(o.customer_name)}</span></span>
-    <span class="r"><span class="tag ${ORDER_TAG[o.status]}">${ORDER_LABEL[o.status]}</span><span class="amt">${money(o.total)}</span>${o.open_amount > 0.005 ? `<span class="d" style="color:var(--red)">ödənilməyib ${money0(o.open_amount)}</span>` : ''}</span></a>`;
+    <span class="r">${o.reserved ? '<span class="tag t-violet">Rezervdə</span>' : ''}<span class="tag ${ORDER_TAG[o.status]}">${ORDER_LABEL[o.status]}</span><span class="amt">${money(o.total)}</span>${o.open_amount > 0.005 ? `<span class="d" style="color:var(--red)">ödənilməyib ${money0(o.open_amount)}</span>` : ''}</span></a>`;
 }
 
 /* ---------- SİFARİŞLƏR ---------- */
@@ -286,6 +286,7 @@ async function viewOrders(params) {
   if (f === '1c') return viewOrders1C(f, q, d1, d2, L, cid);
   let qb = sb.from('v_orders').select('*').order('created_at', { ascending: false }).limit(500);
   if (f === 'qaralama') qb = qb.in('status', ['teklif', 'tesdiq', 'sifaris']);
+  else if (f === 'rezerv') qb = qb.eq('reserved', true).in('status', ['teklif', 'tesdiq', 'sifaris']);
   else if (f === 'hamisi') qb = qb.neq('status', 'legv');
   else qb = qb.eq('status', f);
   if (d1) qb = qb.gte('order_date', d1);
@@ -322,7 +323,7 @@ function letterFilter(all, L, cid, hq, amt) {
     ${L ? `<div class="chips">${firms.map(f => `<a class="chip ${f.id === cid ? 'on' : ''}" href="${hq({ c: f.id === cid ? '' : (f.id ?? '') })}">${esc(f.name)} · ${f.n}</a>`).join('')}</div>` : ''}`;
   return { data, html };
 }
-const ORDER_CHIPS = [['hamisi', 'Hamısı'], ['qaralama', 'Qaralama'], ['catdirildi', 'Qaimə keçirilib'], ['legv', 'Ləğv edilən'], ['1c', '1C arxivi (2023–16.10.2026)']];
+const ORDER_CHIPS = [['hamisi', 'Hamısı'], ['qaralama', 'Qaralama'], ['rezerv', 'Rezervdə'], ['catdirildi', 'Qaimə keçirilib'], ['legv', 'Ləğv edilən'], ['1c', '1C arxivi (2023–16.10.2026)']];
 // 1C-dən köçürülmüş alıcı sifarişləri — yalnız baxış; anbar və borca təsir etmir
 async function viewOrders1C(f, q, d1, d2, L, cid) {
   const qq = q.replace(/[,()*]/g, ' ').trim();
@@ -407,7 +408,9 @@ async function viewOrder(id) {
   const next = !locked;
   const openAmt = (open || []).reduce((s, x) => s + Number(x.open_amount), 0);
   const need = new Map(); for (const i of items || []) need.set(i.product_id, (need.get(i.product_id) || 0) + Number(i.qty));
-  const short = [...need].filter(([k, q]) => { const pr = pm.get(k); return pr && pr.kind !== 'xidmət' && Number(pr.qty) < q; }).map(([k, q]) => ({ product_id: k, qty: q }));
+  // satıla bilən = qalıq − başqa sifarişlərin rezervi (bu sifariş rezervdədirsə, öz rezervi çıxılmır)
+  const avail = (pr, own) => Number(pr.qty) - Number(pr.reserved || 0) + (o.reserved ? own : 0);
+  const short = [...need].filter(([k, q]) => { const pr = pm.get(k); return pr && pr.kind !== 'xidmət' && avail(pr, q) < q; }).map(([k, q]) => ({ product_id: k, qty: q }));
   mount('sifarisler', `<a class="back" href="#sifarisler">${ico('back', 16)} Sifarişlər</a>
     <div class="head"><div><h1>Sifariş ${esc(o.no)}</h1><div class="sub">${dtfmt(o.order_date, o.created_at)} · <a href="#musteri/${o.customer_id}">${esc(o.customer_name)}</a></div></div>
       <div class="row"><span class="tag ${ORDER_TAG[o.status]}">${ORDER_LABEL[o.status]}</span>${(items || []).length && o.status !== 'legv' ? docBtns('order=' + o.id) + `<a class="btn" href="#muqavile/yeni?order=${o.id}">Müqavilə</a>` : ''}${(items || []).length ? `<a class="btn" href="#qaime/${o.id}">${ico('print', 16)} ${o.invoice_code ? 'Qaimə ' + o.invoice_code : 'Qaimə (ilkin)'}</a>` : ''}</div></div>
@@ -415,7 +418,9 @@ async function viewOrder(id) {
       ${o.status === 'legv' ? '<div class="note">Bu sifariş ləğv edilib.</div>' : ''}
       ${next ? `<div class="fgrid"><label class="f">Qaimə tarixi<input class="inp" type="date" id="ddt" value="${today()}"></label></div>
         <div class="note">«Qaiməni keçir» basanda qaiməyə SQ nömrəsi veriləcək, məhsullar anbardan çıxılacaq və müştərinin borcu yaranacaq (ödəniş müddəti 30 gün). Səhv olarsa, keçirildikdən sonra «Keçirməni geri al» ilə düzəldilir.</div>${short.length ? `<div class="errbox">Anbarda kifayət qədər yoxdur — qaimə keçirilə bilməz: ${short.map(i => `${esc(pm.get(i.product_id)?.name)} (qalıq ${qtyf(pm.get(i.product_id)?.qty)}, lazım ${qtyf(i.qty)})`).join(', ')}. Əvvəl mal mədaxilini vurun və ya miqdarı azaldın.</div>` : ''}
-        <div class="row"><button class="btn p" id="next" ${short.length ? 'disabled' : ''}>Qaiməni keçir</button><button class="btn danger" id="cancel">Ləğv et</button></div>` : ''}
+        <div class="row"><button class="btn p" id="next" ${short.length ? 'disabled' : ''}>Qaiməni keçir</button>${o.reserved ? '<button class="btn" id="unres">Rezervi götür</button>' : `<button class="btn" id="res" ${(items || []).length && !short.length ? '' : 'disabled'}>Rezerv et</button>`}<button class="btn danger" id="cancel">Ləğv et</button></div>
+        ${o.reserved ? `<div class="warnbox"><b>Rezervdədir</b> · ${esc((o.reserved_by || '').replace('@medigroup.az', ''))} · ${dtfmt(o.reserved_at)}. Bu sifarişdəki mallar başqa müştəriyə satıla bilməz. Göndərmə günü «Qaiməni keçir» basın — rezerv avtomatik satışa çevriləcək.</div>`
+          : '<div class="note">Mal bu müştəriyə sonra göndəriləcəksə, amma indidən ayrılmalıdırsa — «Rezerv et». Rezervdəki malı başqa əməkdaş başqa sifarişə və ya qaiməyə vura bilməz.</div>'}` : ''}
       ${o.status === 'catdirildi' ? `<dl class="kv"><dt>Qaimə</dt><dd><b>${esc(o.invoice_code || '')}</b> · ${dfmt(o.delivered_at)}</dd><dt>Ödəniş müddəti</dt><dd>${dfmt(o.due_date)}</dd><dt>Ödənilməyib</dt><dd class="amt" style="color:${openAmt > 0.005 ? 'var(--red)' : 'var(--ok)'}">${openAmt > 0.005 ? money(openAmt) : 'Ödənilib'}</dd></dl>
         <div class="row"><a class="btn" href="#qaytarma?t=QA&p=${o.customer_id}&base=${encodeURIComponent(o.invoice_code || '')}&y=${String(o.delivered_at || '').slice(0, 4)}">Alıcıdan qaytarma</a><button class="btn danger" id="unpost">Keçirməni geri al (düzəliş / ləğv)</button></div>` : ''}
       ${!locked && o.invoice_code ? `<div class="warnbox">Qaimə ${esc(o.invoice_code)} düzəliş rejimindədir: mal anbara qaytarılıb, borc silinib. Düzəlişdən sonra «Qaiməni keçir» basın — nömrə eyni qalacaq. Satış ümumiyyətlə olmayıbsa, «Ləğv et» basın.</div>` : ''}
@@ -438,6 +443,7 @@ async function viewOrder(id) {
   if (!locked) {
     picker(document.getElementById('pp'), withSearch(p), x => `<span>${esc(x.name)} <small>kod ${esc(x.code ?? '')}</small></span><small${x.kind !== 'xidmət' && !(x.qty > 0) ? ' style="color:var(--red)"' : ''}>${x.kind === 'xidmət' ? 'xidmət' : qtyf(x.qty) + ' ' + esc(x.unit)}</small>`, x => {
       if (x.kind !== 'xidmət' && !(Number(x.qty) > 0)) { document.querySelector('#pp input').value = ''; return toast(`«${x.name}» anbarda yoxdur (qalıq ${qtyf(x.qty)}). Əvvəl mal mədaxilini vurun.`, true); }
+      if (x.kind !== 'xidmət' && !(avail(x, (items || []).filter(i => i.product_id === x.id).reduce((t, i) => t + Number(i.qty), 0)) > 0)) { document.querySelector('#pp input').value = ''; return toast(`«${x.name}»: anbardakı ${qtyf(x.qty)} ədədin hamısı rezervdədir (başqa müştəri üçün). Məhsul kartında kimin rezervi olduğunu görə bilərsiniz.`, true); }
       prod = x; document.querySelector('#pp input').value = x.name; document.getElementById('add').disabled = false; document.getElementById('iq').focus();
       lastPrice = null; const lp = document.getElementById('lastp'); lp.hidden = true;
       sb.from('order_items').select('price,order_id,orders!inner(customer_id,status,delivered_at,invoice_code)').eq('product_id', x.id).eq('orders.customer_id', o.customer_id).eq('orders.status', 'catdirildi').neq('order_id', id).order('order_id', { ascending: false }).limit(1)
@@ -452,12 +458,22 @@ async function viewOrder(id) {
       const qty = +document.getElementById('iq').value, price = p4(document.getElementById('ip').value);
       if (!(qty > 0)) return toast('Miqdar 0-dan böyük olmalıdır', true);
       if (lastPrice > 0 && Math.abs(price - lastPrice) / lastPrice > 0.25 && !confirm(`Qiymət bu müştəriyə son satışdan çox fərqlənir:\nson satış ${moneyP(lastPrice)}, indi ${moneyP(price)} (${price > lastPrice ? '+' : ''}${Math.round((price - lastPrice) / lastPrice * 100)}%).\nQiymət düzgündürmü? (ƏDV-siz qiymət yazılmalıdır)`)) return;
-      if (prod.kind !== 'xidmət') { const have = (items || []).filter(i => i.product_id === prod.id).reduce((s, i) => s + Number(i.qty), 0); if (have + qty > Number(prod.qty)) return toast(`Anbarda kifayət qədər yoxdur: «${prod.name}» — qalıq ${qtyf(prod.qty)}${have ? `, sifarişdə artıq ${qtyf(have)}` : ''}`, true); }
+      if (prod.kind !== 'xidmət') { const have = (items || []).filter(i => i.product_id === prod.id).reduce((s, i) => s + Number(i.qty), 0); if (have + qty > avail(prod, have)) return toast(`Anbarda kifayət qədər yoxdur: «${prod.name}» — qalıq ${qtyf(prod.qty)}${Number(prod.reserved) > 0 ? `, rezervdə ${qtyf(prod.reserved)}, satıla bilər ${qtyf(Math.max(0, avail(prod, have)))}` : ''}${have ? `, sifarişdə artıq ${qtyf(have)}` : ''}`, true); }
       const { error } = await sb.from('order_items').insert({ order_id: id, product_id: prod.id, qty, price }); if (error) return fail(error);
       route();
     };
     const vs = document.getElementById('vat'); if (vs) vs.onchange = async () => { const { error } = await sb.from('orders').update({ vat_rate: +vs.value }).eq('id', id); if (error) return fail(error); route(); };
     document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => { const { error } = await sb.from('order_items').delete().eq('id', b.dataset.del); if (error) return fail(error); route(); });
+    const rb = document.getElementById('res'); if (rb) rb.onclick = async () => {
+      if (!confirm(`Sifariş ${o.no} (${o.customer_name}) rezerv edilsin?\nBu sifarişdəki mallar başqa müştəriyə satıla bilməyəcək, qaimə keçirilənə və ya rezerv götürülənə qədər.`)) return;
+      rb.disabled = true; const { error } = await sb.from('orders').update({ reserved: true }).eq('id', id); if (error) { rb.disabled = false; return fail(error); }
+      invalidate(); toast(`${o.no} rezerv edildi`); route();
+    };
+    const ur = document.getElementById('unres'); if (ur) ur.onclick = async () => {
+      if (!confirm(`${o.no} rezervi götürülsün? Mallar yenidən satışa açılacaq (sifariş qaralama kimi qalır).`)) return;
+      ur.disabled = true; const { error } = await sb.from('orders').update({ reserved: false }).eq('id', id); if (error) { ur.disabled = false; return fail(error); }
+      invalidate(); toast('Rezerv götürüldü'); route();
+    };
     const cb = document.getElementById('cancel'); if (cb) cb.onclick = async () => { if (!confirm('Sifariş ləğv edilsin?')) return; const { error } = await sb.from('orders').update({ status: 'legv' }).eq('id', id); if (error) return fail(error); route(); };
   }
   const ub = document.getElementById('unpost');
@@ -776,7 +792,7 @@ async function viewStock(params) {
 function stockRow(x) {
   const urgent = x.status === 'bitib_tecili';
   const info = x.status === 'xidmet' ? `xidmət · qalıq tutulmur${x.sold_12m ? ` · son 12 ayda ${qtyf(x.sold_12m)} dəfə` : ''}` : x.status === 'bitib_tecili' ? `ANBARDA YOXDUR · son 12 ayda ${qtyf(x.sold_12m)} satılıb` :
-    `${qtyf(x.qty)} ${esc(x.unit)}${x.base_qty ? ` / son mədaxil ${qtyf(x.base_qty)}` : ''}${x.days_left != null && x.status !== 'normal' ? ` · ~${x.days_left} günə bitər` : ''}`;
+    `${qtyf(x.qty)} ${esc(x.unit)}${Number(x.reserved) > 0 ? ` · <b>rezervdə ${qtyf(x.reserved)}</b>, satıla bilər ${qtyf(Math.max(0, x.qty - x.reserved))}` : ''}${x.base_qty ? ` / son mədaxil ${qtyf(x.base_qty)}` : ''}${x.days_left != null && x.status !== 'normal' ? ` · ~${x.days_left} günə bitər` : ''}`;
   return `<a class="li ${urgent ? 'urgent' : ''}" href="#mehsul/${x.id}"><span class="m"><span class="t">${esc(x.name)}</span><span class="d">kod ${esc(x.code ?? '—')}${x.article ? ' · ' + esc(x.article) : ''} · ${info}${x.needs_check ? ' · <b>yoxlanılmalı</b>' : ''}</span>${!['bitib', 'bitib_tecili', 'xidmet'].includes(x.status) ? stockBar(x) : ''}</span><span class="r">${stockTag(x)}</span></a>`;
 }
 
@@ -787,6 +803,7 @@ async function viewProduct(id) {
     fetchAll(() => sb.from('purchase_lines').select('purchase_date,doc,supplier_id,qty,amount').eq('product_id', id).order('id')),
     loadCustomers(), alerts()]);
   const x = p.find(y => y.id === +id); if (!x) throw new Error('Məhsul tapılmadı');
+  const rsv = Number(x.reserved) > 0 ? ((await sb.from('order_items').select('order_id,qty,orders!inner(no,reserved,status,reserved_by,reserved_at,customers(name))').eq('product_id', x.id).eq('orders.reserved', true).in('orders.status', ['teklif', 'tesdiq', 'sifaris'])).data || []) : [];
   const reorder = x.base_qty ? Math.max(0, x.base_qty - x.qty) : null;
   // hər hərəkəti öz sənəd sətri ilə tutuşdur (kontragent, qiymət, sənədə keçid)
   const cname = new Map(cust.map(c => [c.id, c.name]));
@@ -817,6 +834,7 @@ async function viewProduct(id) {
   };
   mount('anbar', `<a class="back" href="#anbar">${ico('back', 16)} Anbar</a>
     <div class="head"><div><h1>${esc(x.name)}</h1><div class="sub">kod ${esc(x.code ?? '—')}${x.article ? ' · artikul ' + esc(x.article) : ''} · ${esc(x.kind)}</div></div>${stockTag(x)}</div>
+    ${rsv.length ? `<div class="warnbox"><b>Rezervdə ${qtyf(x.reserved)} ${esc(x.unit)}</b> · satıla bilər ${qtyf(Math.max(0, x.qty - x.reserved))} ${esc(x.unit)}<div class="list" style="margin-top:6px">${rsv.map(r => `<a class="li" href="#sifaris/${r.order_id}"><span class="m"><span class="t">${esc(r.orders.customers?.name || '')}</span><span class="d">${esc(r.orders.no)} · ${esc((r.orders.reserved_by || '').replace('@medigroup.az', ''))} · ${r.orders.reserved_at ? dtfmt(r.orders.reserved_at) : ''}</span></span><span class="r"><b>${qtyf(r.qty)}</b></span></a>`).join('')}</div></div>` : ''}
     ${x.needs_check ? `<div class="warnbox">${esc(x.note || '1C-də bu adla bir neçə məhsul var — qalığı yoxlayın.')}</div>` : ''}
     <div class="kpis">
       ${x.status === 'xidmet' ? `<div class="kpi"><span class="l">Növ</span><span class="v">Xidmət</span><span class="s">anbar qalığı tutulmur</span></div>` : `<div class="kpi ${x.status === 'qirmizi' ? 'red' : ''}"><span class="l">Qalıq</span><span class="v">${qtyf(x.qty)} ${esc(x.unit)}</span><span class="s">${x.pct != null ? x.pct + '% son mədaxildən' : ''}</span></div>`}
