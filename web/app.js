@@ -1869,6 +1869,7 @@ async function viewAccount() {
     ${sealHTML}
     ${isAdmin() ? `<section class="card"><h2>Mühasibin WhatsApp nömrəsi</h2><div class="note" style="margin-bottom:10px">QRP, hesab-faktura və aktdakı «WhatsApp → mühasib» düyməsi bu nömrəyə söhbət açır (e-qaimə üçün məlumatlar).</div>
       <form id="waf" class="row"><input class="inp" id="wan" inputmode="tel" placeholder="+994 50 123 45 67" value="${esc(waNum)}" style="max-width:260px"><button class="btn p">Saxla</button></form></section>` : ''}
+    ${isAdmin() ? `<section class="card"><h2>Mümkün təkrarlar</h2><div class="note" style="margin-bottom:10px">Eyni VÖEN və ya oxşar adlı müştəri kartları, eyni və ya oxşar adlı məhsullar — birləşdirilməli ola biləcəklər.</div><a class="btn p" href="#tekrarlar">Siyahını aç</a></section>` : ''}
     ${isAdmin() ? `<section class="card"><h2>Dəyişiklik jurnalı</h2><div class="note" style="margin-bottom:10px">Kim, nə vaxt, hansı sənədi yaradıb, dəyişib və ya ləğv edib. Ləğv edilmiş sənədləri buradan bərpa etmək olar.</div><a class="btn p" href="#jurnal">Jurnalı aç</a></section>` : ''}
     ${isAdmin() ? `<section class="card"><h2>İstifadəçilər</h2>
       <div class="note" style="margin-bottom:10px">İşçi şifrəni unudubsa, burada ona yeni şifrə qoyun və şifrəni ona özünüz deyin. Onun başqa cihazlarda açıq qalan girişləri bağlanacaq.</div>
@@ -2646,6 +2647,65 @@ function addHistory(view, id, id2, params, hash) {
     } catch (e) { btn.disabled = false; btn.textContent = 'Göstər'; fail(e); }
   };
 }
+/* ---------- Mümkün təkrarlar (yalnız rəhbər): müştəri və məhsul kartları ---------- */
+function dupGroups(items, keyf, hit, minRatio) {
+  const ks = items.map(it => { const k = keyf(it); return { it, k, b: bigrams(k), n: k.replace(/\s/g, '').length }; });
+  const ord = ks.map((_, i) => i).sort((a, b) => ks[a].n - ks[b].n);
+  const par = ks.map((_, i) => i), f = i => par[i] === i ? i : (par[i] = f(par[i])), why = new Map();
+  const tag = (i, j, w) => { if (!w) return; par[f(i)] = f(j); why.set(i, [...(why.get(i) || []), w]); why.set(j, [...(why.get(j) || []), w]); };
+  for (let x = 0; x < ord.length; x++) for (let y = x + 1; y < ord.length; y++) {
+    const i = ord[x], j = ord[y];
+    if (minRatio && ks[i].n < ks[j].n * minRatio && !ks[j].k.includes(ks[i].k)) { if (!hit.always) break; }
+    tag(i, j, hit(ks[i], ks[j]));
+  }
+  const g = new Map(); ks.forEach((x, i) => { const r = f(i); if (!g.has(r)) g.set(r, []); g.get(r).push(i); });
+  return [...g.values()].filter(a => a.length > 1).map(a => ({ items: a.map(i => ks[i].it), why: [...new Set(a.flatMap(i => why.get(i) || []))] }));
+}
+async function viewDuplicates(params) {
+  const al = await alerts();
+  const back = `<a class="back" href="#hesab">${ico('back', 16)} Hesab</a>`;
+  if (!isAdmin()) { mount('panel', back + '<div class="empty">Yalnız rəhbər üçündür</div>', al); return; }
+  const t = params.get('t') === 'm' ? 'm' : 'c';
+  const chips = `<div class="chips">${[['c', 'Müştərilər'], ['m', 'Məhsullar']].map(([k, l]) => `<a class="chip ${k === t ? 'on' : ''}" href="#tekrarlar?t=${k}">${l}</a>`).join('')}</div>`;
+  mount('panel', back + `<h1>Mümkün təkrarlar</h1>${chips}<div class="note">Hesablanır… (bir neçə saniyə)</div>`, al);
+  const hash = location.hash;
+  const cnt = async (tb, col) => { const m = new Map(); (await fetchAll(() => sb.from(tb).select(col))).forEach(r => { const k = r[col]; if (k != null) m.set(k, (m.get(k) || 0) + 1); }); return m; };
+  const dice = (x, y) => { let both = 0, n = 0; x.forEach((c, g) => { both += Math.min(c, y.get(g) || 0); n += c; }); y.forEach(c => n += c); return n ? 2 * both / n : 0; };
+  let html = '';
+  if (t === 'c') {
+    const [C, led, sl, pl, od] = await Promise.all([loadCustomers(true), cnt('ledger', 'customer_id'), cnt('sales_lines', 'customer_id'), cnt('purchase_lines', 'supplier_id'), cnt('orders', 'customer_id')]);
+    const hit = (a, b) => { const w = []; const va = voenN(a.it.voen), vb = voenN(b.it.voen); if (va.length >= 7 && va === vb) w.push('eyni VÖEN');
+      if (a.k && b.k) { if (a.k === b.k) w.push('eyni ad'); else if (wordIn(a.k, b.k) || dice(a.b, b.b) >= 0.85) w.push('oxşar ad'); } return w.join(' + '); };
+    hit.always = true;
+    const gs = dupGroups(C, c => firmKey(c.name), hit, 0);
+    const score = g => (g.why.some(w => /VÖEN/.test(w)) ? 0 : g.why.some(w => /eyni ad/.test(w)) ? 1 : 2);
+    gs.sort((a, b) => score(a) - score(b) || pCmp(a.items[0].name, b.items[0].name));
+    const diffV = g => new Set(g.items.map(c => voenN(c.voen)).filter(v => v.length >= 7)).size > 1;
+    html = `<div class="note">${gs.length} qrup tapıldı. Hər qrupda kartlar bir-birinə oxşayır. Sənədlər çox olan kartı saxlamaq, digərini ona birləşdirmək məqsədəuyğundur (müştəri kartında «Ləğv et» → sənədlər hansı karta köçürülsün). <b>Fərqli VÖEN</b> yazılan qruplar çox güman ki ayrı firmalardır.</div>` +
+      gs.map(g => `<section class="card tight"><div class="card" style="border:0;padding-bottom:4px"><div class="head"><b>${esc(g.why.join(', '))}</b>${diffV(g) ? '<span class="tag t-grey">fərqli VÖEN — çox güman ayrı firmalar</span>' : ''}</div></div>
+        <div class="list">${g.items.map(c => `<a class="li" href="#musteri/${c.id}" target="_blank"><span class="m"><span class="t">${esc(c.name)}</span><span class="d">kod ${esc(c.code ?? '')} · ${c.voen ? 'VÖEN ' + esc(c.voen) : 'VÖEN yoxdur'} · ${[c.is_buyer && 'alıcı', c.is_supplier && 'tədarükçü'].filter(Boolean).join(' + ')}</span></span>
+          <span class="r"><span class="d">${od.get(c.id) || 0} sifariş · ${sl.get(c.id) || 0} satış · ${pl.get(c.id) || 0} alış · ${led.get(c.id) || 0} hesab hərəkəti</span></span></a>`).join('')}</div></section>`).join('');
+  } else {
+    const [P, sm, sl, pl] = await Promise.all([loadProducts(true), cnt('stock_moves', 'product_id'), cnt('sales_lines', 'product_id'), cnt('purchase_lines', 'product_id')]);
+    const hit = (a, b) => { if (a.k.length < 3 || b.k.length < 3) return ''; if (a.k === b.k) return 'eyni ad';
+      const lr = Math.min(a.k.length, b.k.length) / Math.max(a.k.length, b.k.length); return (lr >= 0.8 && wordIn(a.k, b.k)) || dice(a.b, b.b) >= 0.9 ? 'oxşar ad' : ''; };
+    const gs = dupGroups(P, p => prodKey(p.name), hit, 0.8);
+    const artN = a => norm(a || '').replace(/[\s\-_.\/]/g, '');
+    // çox güman təkrar: eyni ad və artikullar ziddiyyətli deyil (biri boş və ya eyni)
+    const likely = g => g.items.some((a, i) => g.items.some((b, j) => j > i && prodKey(a.name) === prodKey(b.name) && (!artN(a.article) || !artN(b.article) || artN(a.article) === artN(b.article) || /^mg\d+$/.test(artN(a.article)) || /^mg\d+$/.test(artN(b.article)))));
+    const cls = g => likely(g) ? 0 : g.why.includes('eyni ad') ? 1 : 2;
+    gs.sort((a, b) => cls(a) - cls(b) || pCmp(a.items[0].name, b.items[0].name));
+    const sec = [['Çox güman təkrar — eyni ad, artikul ziddiyyətli deyil', 0], ['Eyni ad, fərqli artikul — çox güman fərqli modellər', 1], ['Oxşar ad — adətən ölçü və ya model fərqi, yoxlayın', 2]];
+    const row = p => `<a class="li" href="#mehsul/${p.id}" target="_blank"><span class="m"><span class="t">${esc(p.name)}</span><span class="d">kod ${esc(p.code ?? '')}${p.article ? ' · artikul ' + esc(p.article) : ' · artikulsuz'} · ${p.kind === 'xidmət' ? 'xidmət' : 'qalıq ' + qtyf(p.qty) + ' ' + esc(p.unit || '')}</span></span>
+      <span class="r"><span class="d">${sm.get(p.id) || 0} hərəkət · ${sl.get(p.id) || 0} satış · ${pl.get(p.id) || 0} alış</span></span></a>`;
+    html = `<div class="note">${gs.length} qrup tapıldı. Hərəkəti çox olan kartı saxlamaq, digərini ona birləşdirmək məqsədəuyğundur (məhsul kartında «Sil» → hərəkətlər hansı məhsula köçürülsün).</div>` +
+      sec.map(([title, k]) => { const list = gs.filter(g => cls(g) === k); return list.length ? `<h2 style="margin-top:18px">${title} · ${list.length}</h2>` +
+        (k === 2 ? `<details><summary class="btn sm">Göstər (${list.length} qrup)</summary>` : '') +
+        list.map(g => `<section class="card tight"><div class="list">${g.items.map(row).join('')}</div></section>`).join('') + (k === 2 ? '</details>' : '') : ''; }).join('');
+  }
+  if (location.hash !== hash) return;
+  mount('panel', back + `<h1>Mümkün təkrarlar</h1>${chips}` + (html || '<div class="empty">Təkrar tapılmadı</div>'), al);
+}
 async function viewJournal(params) {
   const al = await alerts();
   const back = `<a class="back" href="#hesab">${ico('back', 16)} Hesab</a>`;
@@ -2744,6 +2804,7 @@ async function route() {
     else if (view === 'hesab') await viewAccount();
     else if (view === 'daha') await viewMore();
     else if (view === 'jurnal') await viewJournal(params);
+    else if (view === 'tekrarlar') await viewDuplicates(params);
     else if (view === 'teklifler') await viewOffers(params);
     else if (view === 'teklif') await viewOffer(id, params);
     else if (view === 'muqavileler') await viewContracts(params);
