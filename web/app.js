@@ -2514,6 +2514,8 @@ const FIELD_AZ = { address: 'ünvan', amount: 'məbləğ', approved_at: 'təsdiq
 const OP_AZ = { INSERT: ['yaradılıb', 't-ok'], UPDATE: ['dəyişdirilib', 't-warn'], DELETE: ['silinib', 't-red'] };
 const SKIP_KEYS = new Set(['updated_at', 'created_at', 'id', 'search']);
 const fAz = k => FIELD_AZ[k] || k;
+const VAL_AZ = { status: { ...ORDER_LABEL, teklif: 'Qaralama', aktiv: 'aktiv' }, kind: { ...ST_KIND } };
+const vAz = (k, x) => typeof x === 'string' && VAL_AZ[k]?.[x] || x;
 const jdt = x => new Date(x).toLocaleString('ru-RU', { timeZone: 'Asia/Baku', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const docLink = d => { const t = (d || '').slice(0, 2); return DOC_T[t] ? `<a href="#senedler?${new URLSearchParams({ t, q: d })}">${esc(d)}</a>` : esc(d || '—'); };
 function auditDiff(a) {
@@ -2523,10 +2525,10 @@ function auditDiff(a) {
   if (a.op === 'UPDATE') {
     const ch = Object.keys(n).filter(k => !SKIP_KEYS.has(k) && raw(o[k]) !== raw(n[k]));
     return ch.slice(0, 8).map(k => typeof n[k] === 'object' && n[k] !== null || typeof o[k] === 'object' && o[k] !== null
-      ? `<b>${esc(fAz(k))}</b>: dəyişdirilib` : `<b>${esc(fAz(k))}</b>: ${esc(v(o[k]).slice(0, 60))} → ${esc(v(n[k]).slice(0, 60))}`).join('<br>') + (ch.length > 8 ? `<br>… və daha ${ch.length - 8} sahə` : '');
+      ? `<b>${esc(fAz(k))}</b>: dəyişdirilib` : `<b>${esc(fAz(k))}</b>: ${esc(v(vAz(k, o[k])).slice(0, 60))} → ${esc(v(vAz(k, n[k])).slice(0, 60))}`).join('<br>') + (ch.length > 8 ? `<br>… və daha ${ch.length - 8} sahə` : '');
   }
   const r = a.op === 'DELETE' ? o : n;
-  return ['name', 'customer_name', 'k', 'qty', 'amount', 'price', 'total', 'kind', 'typ', 'status', 'v', 'note'].filter(k => r[k] !== undefined && r[k] !== null && r[k] !== '').slice(0, 5).map(k => `<b>${esc(fAz(k))}</b>: ${esc(v(r[k]).slice(0, 60))}`).join(' · ');
+  return ['name', 'customer_name', 'k', 'qty', 'amount', 'price', 'total', 'kind', 'typ', 'status', 'v', 'note'].filter(k => r[k] !== undefined && r[k] !== null && r[k] !== '').slice(0, 5).map(k => `<b>${esc(fAz(k))}</b>: ${esc(v(vAz(k, r[k])).slice(0, 60))}`).join(' · ');
 }
 async function viewJournal(params) {
   const al = await alerts();
