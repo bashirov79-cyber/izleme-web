@@ -1164,6 +1164,8 @@ function similar(a, b) { // Dice oxşarlığı 0..1
   const x = bigrams(a), y = bigrams(b); let both = 0, n = 0; x.forEach((c, g) => { both += Math.min(c, y.get(g) || 0); n += c; }); y.forEach(c => n += c);
   return n ? 2 * both / n : 0;
 }
+// bütöv söz kimi daxil olma: «Labor» ≠ «Laboratories», «Baycan» ≠ «Azərbaycan»
+const wordIn = (a, b) => { const [s1, l] = a.length <= b.length ? [a, b] : [b, a]; return s1.length >= 4 && (' ' + l + ' ').includes(' ' + s1 + ' '); };
 function similarCustomers(all, name, voen, skipId) {
   const v = voenN(voen), k = firmKey(name), out = [];
   for (const c of all) {
@@ -1171,15 +1173,16 @@ function similarCustomers(all, name, voen, skipId) {
     const why = [];
     if (v.length >= 7 && voenN(c.voen) === v) why.push('eyni VÖEN');
     const ck = firmKey(c.name);
-    if (k && ck && (ck === k || (k.length >= 5 && ck.length >= 5 && (ck.includes(k) || k.includes(ck))) || similar(ck, k) >= 0.85)) why.push(ck === k ? 'eyni ad' : 'oxşar ad');
+    if (k && ck && (ck === k || wordIn(ck, k) || similar(ck, k) >= 0.85)) why.push(ck === k ? 'eyni ad' : 'oxşar ad');
     if (why.length) out.push({ c, why });
   }
   return out.sort((a, b) => b.why.includes('eyni VÖEN') - a.why.includes('eyni VÖEN')).slice(0, 8);
 }
 function similarProducts(all, name, skipId) {
   const k = prodKey(name); if (k.length < 3) return [];
-  return all.filter(p => p.id !== skipId).map(p => { const pk = prodKey(p.name); const sc = pk === k ? 1 : (k.length >= 6 && pk.length >= 6 && (pk.includes(k) || k.includes(pk))) ? 0.9 : similar(pk, k); return { p, sc }; })
-    .filter(x => x.sc >= 0.8).sort((a, b) => b.sc - a.sc).slice(0, 8);
+  return all.filter(p => p.id !== skipId).map(p => { const pk = prodKey(p.name); const lr = Math.min(pk.length, k.length) / Math.max(pk.length, k.length || 1);
+    const sc = pk === k ? 1 : (lr >= 0.8 && wordIn(pk, k)) ? 0.9 : similar(pk, k); return { p, sc }; })
+    .filter(x => x.sc >= 0.9).sort((a, b) => b.sc - a.sc).slice(0, 8);
 }
 // xəbərdarlıq qutusu: ikinci basışda («Yenə də yarat») keçməyə icazə verir
 function dupBox(el, html) { el.hidden = false; el.innerHTML = html; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
