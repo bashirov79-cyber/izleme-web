@@ -872,9 +872,8 @@ function bindProdAdmin(x) {
       if (!confirm(tg ? `«${x.name}» (kod ${x.code}) məhsulunun bütün hərəkətləri kod ${tg.code} məhsuluna köçürülsün və bu kart silinsin?` : `«${x.name}» (kod ${x.code}) silinsin?`)) return;
       e.target.disabled = true;
       try {
-        if (tg) for (const r of refs) { const { error } = await sb.from(r.t).update({ product_id: tg.id }).eq('product_id', x.id); if (error) throw new Error(`${r.l}: ${error.message}`); }
-        const left = await prodRefCounts(x.id); if (left.length) throw new Error('Köçürülməmiş qaldı: ' + left.map(r => `${r.n} ${r.l}`).join(', '));
-        const { error } = await sb.from('products').delete().eq('id', x.id); if (error) throw error;
+        // bazada bir əməliyyat: ya hamısı köçürülüb kart silinir, ya heç nə dəyişmir
+        const { error } = await sb.rpc('merge_product', { p_from: x.id, p_to: tg ? tg.id : null }); if (error) throw error;
         invalidate(); alertCache = null; toast(tg ? `Silindi, hərəkətlər kod ${tg.code} məhsuluna köçürüldü` : 'Məhsul silindi');
         location.hash = tg ? '#mehsul/' + tg.id : '#anbar';
       } catch (er) { e.target.disabled = false; fail(er); }
@@ -1120,9 +1119,8 @@ function bindCustAdmin(x) {
       if (!confirm(tg ? `«${x.name}» kartındakı bütün sənədlər «${tg.name}» kartına köçürülsün və bu kart silinsin?` : `«${x.name}» kartı silinsin?`)) return;
       e.target.disabled = true;
       try {
-        if (tg) for (const r of refs) { const { error } = await sb.from(r.t).update({ [r.c]: tg.id }).eq(r.c, x.id); if (error) throw new Error(`${r.l}: ${error.message}`); }
-        const left = await custRefCounts(x.id); if (left.length) throw new Error('Köçürülməmiş qaldı: ' + left.map(r => `${r.n} ${r.l}`).join(', '));
-        const { error } = await sb.from('customers').delete().eq('id', x.id); if (error) throw error;
+        // bazada bir əməliyyat: ya bütün sənədlər köçürülüb kart silinir, ya heç nə dəyişmir
+        const { error } = await sb.rpc('merge_customer', { p_from: x.id, p_to: tg ? tg.id : null }); if (error) throw error;
         invalidate(); alertCache = null; toast(tg ? `Kart ləğv edildi, sənədlər «${tg.name}» kartına köçürüldü` : 'Kart ləğv edildi');
         location.hash = tg ? '#musteri/' + tg.id : '#musteriler';
       } catch (er) { e.target.disabled = false; fail(er); }
