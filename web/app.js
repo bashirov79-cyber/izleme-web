@@ -2514,7 +2514,7 @@ const FIELD_AZ = { address: 'ünvan', amount: 'məbləğ', approved_at: 'təsdiq
 const OP_AZ = { INSERT: ['yaradılıb', 't-ok'], UPDATE: ['dəyişdirilib', 't-warn'], DELETE: ['silinib', 't-red'] };
 const SKIP_KEYS = new Set(['updated_at', 'created_at', 'id', 'search']);
 const fAz = k => FIELD_AZ[k] || k;
-const VAL_AZ = { status: { ...ORDER_LABEL, teklif: 'Qaralama', aktiv: 'aktiv' }, kind: { ...ST_KIND } };
+const VAL_AZ = { status: { ...ORDER_LABEL, teklif: 'Qaralama', aktiv: 'aktiv' }, kind: { ...ST_KIND, satis: 'satış', odenis: 'ödəniş alındı', alis: 'alış', tediye: 'ödəniş edildi', medaxil: 'mədaxil', qaytarma_alici: 'alıcıdan qaytarma', qaytarma_tedarukcu: 'tədarükçüyə qaytarma', baslangic: 'başlanğıc qalıq', kohne: 'köhnə borc', duzelis: 'düzəliş' } };
 const vAz = (k, x) => typeof x === 'string' && VAL_AZ[k]?.[x] || x;
 const jdt = x => new Date(x).toLocaleString('ru-RU', { timeZone: 'Asia/Baku', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 const docLink = d => { const t = (d || '').slice(0, 2); return DOC_T[t] ? `<a href="#senedler?${new URLSearchParams({ t, q: d })}">${esc(d)}</a>` : esc(d || '—'); };
