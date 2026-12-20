@@ -431,18 +431,27 @@ async function viewOrder(id) {
         <label class="f" style="grid-column:span 2">Məhsul əlavə et<div class="pick" id="pp"><input class="inp" placeholder="Ad, kod və ya artikul…" autocomplete="off"></div></label>
         <label class="f">Miqdar<input class="inp" id="iq" type="number" min="0" step="any" value="1"></label>
         <label class="f">Qiymət, ƏDV-siz (₼)<input class="inp" id="ip" type="number" min="0" step="0.0001" value="0"></label>
-        <button class="btn p" id="add" disabled>Əlavə et</button></div>`}
+        <button class="btn p" id="add" disabled>Əlavə et</button></div><div class="note" id="lastp" hidden></div>`}
     </section>
     ${o.note ? `<section class="card"><h2>Qeyd</h2><p style="margin:0">${esc(o.note)}</p></section>` : ''}`, al);
-  let prod = null;
+  let prod = null, lastPrice = null;
   if (!locked) {
     picker(document.getElementById('pp'), withSearch(p), x => `<span>${esc(x.name)} <small>kod ${esc(x.code ?? '')}</small></span><small${x.kind !== 'xidmət' && !(x.qty > 0) ? ' style="color:var(--red)"' : ''}>${x.kind === 'xidmət' ? 'xidmət' : qtyf(x.qty) + ' ' + esc(x.unit)}</small>`, x => {
       if (x.kind !== 'xidmət' && !(Number(x.qty) > 0)) { document.querySelector('#pp input').value = ''; return toast(`«${x.name}» anbarda yoxdur (qalıq ${qtyf(x.qty)}). Əvvəl mal mədaxilini vurun.`, true); }
       prod = x; document.querySelector('#pp input').value = x.name; document.getElementById('add').disabled = false; document.getElementById('iq').focus();
+      lastPrice = null; const lp = document.getElementById('lastp'); lp.hidden = true;
+      sb.from('order_items').select('price,order_id,orders!inner(customer_id,status,delivered_at,invoice_code)').eq('product_id', x.id).eq('orders.customer_id', o.customer_id).eq('orders.status', 'catdirildi').neq('order_id', id).order('order_id', { ascending: false }).limit(1)
+        .then(({ data }) => {
+          if (prod !== x) return; const r = data && data[0]; if (!r) { lp.hidden = false; lp.textContent = 'Bu müştəriyə bu məhsul əvvəl satılmayıb.'; return; }
+          lastPrice = Number(r.price); lp.hidden = false;
+          lp.innerHTML = `Bu müştəriyə son satış qiyməti: <b>${moneyP(lastPrice)}</b> (ƏDV-siz) · ${esc(r.orders.invoice_code || '')} · ${dfmt(r.orders.delivered_at)} <button type="button" class="btn sm" id="uselp">Bu qiyməti yaz</button>`;
+          document.getElementById('uselp').onclick = () => { document.getElementById('ip').value = lastPrice; };
+        });
     });
     document.getElementById('add').onclick = async () => {
       const qty = +document.getElementById('iq').value, price = p4(document.getElementById('ip').value);
       if (!(qty > 0)) return toast('Miqdar 0-dan böyük olmalıdır', true);
+      if (lastPrice > 0 && Math.abs(price - lastPrice) / lastPrice > 0.25 && !confirm(`Qiymət bu müştəriyə son satışdan çox fərqlənir:\nson satış ${moneyP(lastPrice)}, indi ${moneyP(price)} (${price > lastPrice ? '+' : ''}${Math.round((price - lastPrice) / lastPrice * 100)}%).\nQiymət düzgündürmü? (ƏDV-siz qiymət yazılmalıdır)`)) return;
       if (prod.kind !== 'xidmət') { const have = (items || []).filter(i => i.product_id === prod.id).reduce((s, i) => s + Number(i.qty), 0); if (have + qty > Number(prod.qty)) return toast(`Anbarda kifayət qədər yoxdur: «${prod.name}» — qalıq ${qtyf(prod.qty)}${have ? `, sifarişdə artıq ${qtyf(have)}` : ''}`, true); }
       const { error } = await sb.from('order_items').insert({ order_id: id, product_id: prod.id, qty, price }); if (error) return fail(error);
       route();
@@ -889,9 +898,20 @@ async function viewNewProduct() {
       <label class="f">Artikul<input class="inp" name="article" placeholder="boş qalsa avtomatik (MG-1650 kimi)" autocomplete="off"><span class="note" style="margin:0">Öz artikulunuzu yazın (hərf və rəqəm olar) və ya boş saxlayın — sistem özü verəcək</span></label>
       <label class="f">Vahid<input class="inp" name="unit" value="əd"></label>
       <label class="f">Növ<select class="inp" name="kind"><option value="mal">mal</option><option value="xidmət">xidmət</option></select></label>
-    </div><div class="row"><button class="btn p">Yadda saxla</button></div></form>`, al);
+    </div><div class="warnbox" id="dupw" hidden></div><div class="row"><button class="btn p" id="nfsave">Yadda saxla</button></div></form>`, al);
+  let dupOk = '';
+  document.querySelector('#nf [name=name]').addEventListener('input', () => { dupOk = ''; document.getElementById('dupw').hidden = true; document.getElementById('nfsave').textContent = 'Yadda saxla'; });
   document.getElementById('nf').onsubmit = async e => {
-    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); f.name = f.name.trim(); f.article = (f.article || '').trim() || null;
+    e.preventDefault(); const f = Object.fromEntries(new FormData(e.target)); f.name = f.name.replace(/\s+/g, ' ').trim(); f.article = (f.article || '').trim() || null;
+    if (dupOk !== f.name) {
+      const hits = similarProducts(await loadProducts(), f.name, null);
+      if (hits.length) {
+        dupBox(document.getElementById('dupw'), `<b>Diqqət: bu məhsul artıq ola bilər.</b> Təkrar kart açmamaq üçün yoxlayın:
+          <div class="list" style="margin:8px 0">${hits.map(({ p, sc }) => `<a class="li" href="#mehsul/${p.id}" target="_blank"><span class="m"><span class="t">${esc(p.name)}</span><span class="d">kod ${esc(p.code ?? '')}${p.article ? ' · ' + esc(p.article) : ''} · qalıq ${p.kind === 'xidmət' ? 'xidmət' : qtyf(p.qty) + ' ' + esc(p.unit || '')}</span></span><span class="r"><span class="tag ${sc >= 1 ? 't-red' : 't-warn'}">${sc >= 1 ? 'eyni ad' : 'oxşar ad'}</span></span></a>`).join('')}</div>
+          Əgər bu həqiqətən yeni məhsuldursa, <b>«Yenə də yeni məhsul yarat»</b> basın.`);
+        dupOk = f.name; document.getElementById('nfsave').textContent = 'Yenə də yeni məhsul yarat'; return;
+      }
+    }
     if (f.article) { const { data: dup } = await sb.from('products').select('id,name').ilike('article', f.article.replace(/[%_]/g, '\\$&')).limit(1);
       if (dup && dup.length && !confirm(`«${f.article}» artikulu artıq var: ${dup[0].name}. Yenə də yaradılsın?`)) return; }
     const { data, error } = await sb.from('products').insert(f).select().single(); if (error) return fail(error);
@@ -1069,6 +1089,10 @@ async function viewCustomer(id) {
   bindCustAdmin(x);
   document.getElementById('savec').onclick = async () => {
     const upd = {}; document.querySelectorAll('[data-k]').forEach(e => upd[e.dataset.k] = e.value.trim() || null);
+    if ('voen' in upd && voenN(upd.voen) && voenN(upd.voen) !== voenN(x.voen)) {
+      const same = (await loadCustomers()).filter(c => c.id !== x.id && voenN(c.voen) === voenN(upd.voen));
+      if (same.length && !confirm(`Bu VÖEN artıq başqa kartda var: ${same.map(c => c.name).join(', ')}.\nBəlkə bu təkrar kartdır? Yenə də yadda saxlansın?`)) return;
+    }
     const { error } = await sb.from('customers').update(upd).eq('id', x.id); if (error) return fail(error);
     invalidate(); toast('Yadda saxlanıldı');
   };
@@ -1129,6 +1153,36 @@ function bindCustAdmin(x) {
 }
 const NEWC_REQ = [['signer_pos', 'İmza edənin vəzifəsi', 'Direktor'], ['signer_full', 'İmza edən (tam: soyad, ad, ata adı)', 'Soyad Ad Ata adı oğlu/qızı'],
   ['bank', 'Bank və filial'], ['iban', 'H/H (IBAN)'], ['corr_account', 'M/H'], ['bank_code', 'Bank kodu'], ['bank_voen', 'Bankın VÖEN-i'], ['swift', 'SWIFT'], ['legal_address', 'Hüquqi ünvan', '', 1]];
+/* ---------- təkrar yazıların qarşısı: eyni VÖEN, oxşar ad ---------- */
+const voenN = v => String(v || '').replace(/\D/g, '');
+// firma adı: dırnaqlar, hüquqi formalar və durğu işarələri atılır
+const firmKey = n => norm(n).replace(/[«»"“”„'`’.,()]/g, ' ').replace(/\b(mmc|asc|qsc|aşc|ltd|llc|mtk|ik|ş\/?k|f\/?ş|fərdi sahibkar|filialı|nümayəndəliyi|şirkəti|company|co)\b/g, ' ').replace(/\s+/g, ' ').trim();
+const prodKey = n => norm(n).replace(/[«»"“”„'`’.,;:()\[\]\/\\_-]/g, ' ').replace(/\s+/g, ' ').trim();
+function bigrams(s) { const t = s.replace(/\s/g, ''), m = new Map(); for (let i = 0; i < t.length - 1; i++) { const g = t.slice(i, i + 2); m.set(g, (m.get(g) || 0) + 1); } return m; }
+function similar(a, b) { // Dice oxşarlığı 0..1
+  if (!a || !b) return 0; if (a === b) return 1;
+  const x = bigrams(a), y = bigrams(b); let both = 0, n = 0; x.forEach((c, g) => { both += Math.min(c, y.get(g) || 0); n += c; }); y.forEach(c => n += c);
+  return n ? 2 * both / n : 0;
+}
+function similarCustomers(all, name, voen, skipId) {
+  const v = voenN(voen), k = firmKey(name), out = [];
+  for (const c of all) {
+    if (c.id === skipId) continue;
+    const why = [];
+    if (v.length >= 7 && voenN(c.voen) === v) why.push('eyni VÖEN');
+    const ck = firmKey(c.name);
+    if (k && ck && (ck === k || (k.length >= 5 && ck.length >= 5 && (ck.includes(k) || k.includes(ck))) || similar(ck, k) >= 0.85)) why.push(ck === k ? 'eyni ad' : 'oxşar ad');
+    if (why.length) out.push({ c, why });
+  }
+  return out.sort((a, b) => b.why.includes('eyni VÖEN') - a.why.includes('eyni VÖEN')).slice(0, 8);
+}
+function similarProducts(all, name, skipId) {
+  const k = prodKey(name); if (k.length < 3) return [];
+  return all.filter(p => p.id !== skipId).map(p => { const pk = prodKey(p.name); const sc = pk === k ? 1 : (k.length >= 6 && pk.length >= 6 && (pk.includes(k) || k.includes(pk))) ? 0.9 : similar(pk, k); return { p, sc }; })
+    .filter(x => x.sc >= 0.8).sort((a, b) => b.sc - a.sc).slice(0, 8);
+}
+// xəbərdarlıq qutusu: ikinci basışda («Yenə də yarat») keçməyə icazə verir
+function dupBox(el, html) { el.hidden = false; el.innerHTML = html; el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
 async function viewNewCustomer() {
   const al = await alerts();
   mount('musteriler', `<a class="back" href="#musteriler">${ico('back', 16)} Müştərilər</a><h1>Yeni müştəri</h1>
@@ -1139,10 +1193,24 @@ async function viewNewCustomer() {
       <div class="row"><label><input type="checkbox" name="is_buyer" checked> Alıcı</label><label><input type="checkbox" name="is_supplier"> Tədarükçü</label></div>
       <h2 style="margin-top:18px">Sənəd rekvizitləri</h2><div class="note" style="margin-bottom:10px">Müqavilə, QRP, hesab-faktura və aktlara avtomatik yazılır. Sonra da müştəri kartında doldurmaq və dəyişmək olar.</div>
       <div class="fgrid">${NEWC_REQ.map(([k, l, ph, wide]) => `<label class="f"${wide ? ' style="grid-column:1/-1"' : ''}>${l}<input class="inp" name="${k}" placeholder="${esc(ph || '')}"></label>`).join('')}</div>
-      <div class="row"><button class="btn p">Yadda saxla</button></div></form>`, al);
-  document.getElementById('nf').onsubmit = async e => {
+      <div class="warnbox" id="dupw" hidden></div>
+      <div class="row"><button class="btn p" id="nfsave">Yadda saxla</button></div></form>`, al);
+  let dupOk = '';
+  const nfEl = document.getElementById('nf');
+  nfEl.querySelectorAll('[name=name],[name=voen]').forEach(i => i.addEventListener('input', () => { dupOk = ''; document.getElementById('dupw').hidden = true; document.getElementById('nfsave').textContent = 'Yadda saxla'; }));
+  nfEl.onsubmit = async e => {
     e.preventDefault(); const fd = new FormData(e.target); const f = {};
     ['name', 'phone', 'voen', 'contact', 'address', ...NEWC_REQ.map(x => x[0])].forEach(k => f[k] = (fd.get(k) || '').trim() || null);
+    const sig = `${f.name}|${f.voen}`;
+    if (dupOk !== sig) {
+      const hits = similarCustomers(await loadCustomers(), f.name, f.voen, null);
+      if (hits.length) {
+        dupBox(document.getElementById('dupw'), `<b>Diqqət: bu müştəri artıq ola bilər.</b> Təkrar kart açmamaq üçün yoxlayın:
+          <div class="list" style="margin:8px 0">${hits.map(({ c, why }) => `<a class="li" href="#musteri/${c.id}" target="_blank"><span class="m"><span class="t">${esc(c.name)}</span><span class="d">${c.voen ? 'VÖEN ' + esc(c.voen) : 'VÖEN yoxdur'}</span></span><span class="r"><span class="tag ${why.includes('eyni VÖEN') ? 't-red' : 't-warn'}">${why.join(', ')}</span></span></a>`).join('')}</div>
+          Əgər bu həqiqətən yeni müştəridirsə, <b>«Yenə də yeni kart yarat»</b> basın.`);
+        dupOk = sig; document.getElementById('nfsave').textContent = 'Yenə də yeni kart yarat'; return;
+      }
+    }
     if (f.signer_full && !f.signer_short) f.signer_short = f.signer_full.split(/\s+/).slice(0, 2).join(' ');
     f.is_buyer = fd.get('is_buyer') === 'on'; f.is_supplier = fd.get('is_supplier') === 'on';
     const { data, error } = await sb.from('customers').insert(f).select().single(); if (error) return fail(error);
