@@ -296,3 +296,8 @@ table.t.stack.numfirst tr:not(.sumrow) td:nth-child(2)::before{content:none}
 table.t.stack tr.sumrow{padding:10px 14px}
 table.t.stack tr.sumrow td{padding:0}
 table.t.stack tr.sumrow td:empty{display:none}
+
+/* düymə yazısı həmişə ortada */
+.chip{display:inline-flex;align-items:center;justify-content:center;text-align:center}
+/* mobil: «yuxarı» düyməsi məzmunun üstünü örtməsin deyə gizlədilir */
+@media (max-width:640px){.totop{display:none!important}}
