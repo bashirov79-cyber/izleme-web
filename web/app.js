@@ -151,7 +151,7 @@ function fitSelects(root) {
   (root || document).querySelectorAll('.fgrid > label.f select, .fgrid > .f select').forEach(sel => {
     const lab = sel.closest('.fgrid > *'); if (!lab || lab.dataset.wide) return;
     const cs = getComputedStyle(sel); fitCv ||= document.createElement('canvas'); const cx = fitCv.getContext('2d'); cx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
-    const txt = sel.selectedOptions[0]?.text || ''; const need = cx.measureText(txt).width + 44;
+    const txt = sel.selectedOptions[0]?.text || ''; const need = cx.measureText(txt).width + 56;
     if (need > sel.clientWidth) { lab.style.gridColumn = '1 / -1'; lab.dataset.wide = '1'; }
   });
 }
@@ -941,8 +941,9 @@ async function viewNewProduct() {
   mount('anbar', `<a class="back" href="#anbar">${ico('back', 16)} Anbar</a><h1>Yeni məhsul</h1>
     <form class="card" id="nf"><div class="fgrid">
       <label class="f" style="grid-column:1/-1">Ad<input class="inp" name="name" required></label>
-      <label class="f">Daxili kod<input class="inp" value="avtomatik veriləcək" disabled></label>
-      <label class="f">Artikul<input class="inp" name="article" placeholder="boş qalsa avtomatik (MG-1650 kimi)" autocomplete="off"><span class="note" style="margin:0">Öz artikulunuzu yazın (hərf və rəqəm olar) və ya boş saxlayın — sistem özü verəcək</span></label>
+      <label class="f">Artikul<input class="inp" name="article" placeholder="boş qalsa avtomatik" autocomplete="off"></label>
+      <label class="f">Daxili kod<input class="inp" value="avtomatik" disabled></label>
+      <div class="note" style="grid-column:1/-1;margin:-4px 0 0">Artikul: öz artikulunuzu yazın (hərf və rəqəm olar) və ya boş saxlayın — sistem özü verəcək (MG-1650 kimi).</div>
       <label class="f">Vahid<input class="inp" name="unit" value="əd"></label>
       <label class="f">Növ<select class="inp" name="kind"><option value="mal">mal</option><option value="xidmət">xidmət</option></select></label>
     </div><div class="warnbox" id="dupw" hidden></div><div class="row"><button class="btn p" id="nfsave">Yadda saxla</button></div></form>`, al);
