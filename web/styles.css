@@ -245,3 +245,16 @@ details summary{cursor:pointer;font-weight:600;font-size:14px}
 label.f{position:relative}
 .fhint{position:absolute;left:2px;top:100%;margin-top:3px;font-size:12px;font-weight:600;color:var(--violet);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
 .orow.has-hint{padding-bottom:18px}
+
+/* ===== Düzülüş qaydası: heç bir element ekrandan çıxmır, xanalar və düymələr bir-birinin üstünə düşmür ===== */
+.chip{max-width:100%;min-width:0;white-space:normal;height:auto;min-height:36px;line-height:1.25}
+.tchips .chip{height:auto;min-height:28px;padding:4px 10px}
+.chips .chip{white-space:nowrap;max-width:none}
+@media (max-width:640px){
+  .fgrid.oterms{grid-template-columns:1fr}
+  .orow>label.f:nth-of-type(3){grid-column:span 2}
+  .orow.has-hint{padding-bottom:0}
+  .orow>label.f:has(.fhint){margin-bottom:22px}
+  .totop{width:40px;height:40px;right:10px}
+  .totop.on{opacity:.7}
+}

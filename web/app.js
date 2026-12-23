@@ -2083,7 +2083,7 @@ async function viewOffer(id, params) {
       <section class="card"><div class="fgrid">
         <label class="f" style="grid-column:span 2">Müştəri (Kimə)<input class="inp" id="o_cust" list="custs" value="${esc(o.customer_name || '')}" placeholder="Siyahıdan seçin və ya yazın" ${ro ? 'readonly' : ''}></label>
         <label class="f">Tarix<input class="inp" type="date" data-o="offer_date" value="${o.offer_date}" ${ro ? 'readonly' : ''}></label>
-        <label class="f">Dil<select class="inp" data-o="lang" ${ro ? 'disabled' : ''}><option value="az">Azərbaycan — Qiymət təklifi</option><option value="en" ${o.lang === 'en' ? 'selected' : ''}>English — Proforma Invoice</option></select></label>
+        <label class="f">Dil<select class="inp" data-o="lang" ${ro ? 'disabled' : ''}><option value="az">Azərbaycanca</option><option value="en" ${o.lang === 'en' ? 'selected' : ''}>English (Proforma)</option></select></label>
         <label class="f">Valyuta<select class="inp" data-o="currency" ${ro ? 'disabled' : ''}>${['AZN', 'USD', 'EUR'].map(c => `<option ${o.currency === c ? 'selected' : ''}>${c}</option>`).join('')}</select></label>
       </div></section>
       <section class="card"><h2>Şərtlər</h2><div class="note" style="margin-top:-4px">Hazır variantı seçin və ya xanaya özünüz yazın. Boş qalsa, boz yazılan standart düşür.</div><div class="fgrid oterms">
@@ -2759,8 +2759,8 @@ async function viewDuplicates(params) {
     const diffV = g => new Set(g.items.map(c => voenN(c.voen)).filter(v => v.length >= 7)).size > 1;
     html = `<div class="note">${gs.length} qrup tapıldı. Hər qrupda kartlar bir-birinə oxşayır. Sənədlər çox olan kartı saxlamaq, digərini ona birləşdirmək məqsədəuyğundur (müştəri kartında «Ləğv et» → sənədlər hansı karta köçürülsün). <b>Fərqli VÖEN</b> yazılan qruplar çox güman ki ayrı firmalardır.</div>` +
       gs.map(g => `<section class="card tight"><div class="card" style="border:0;padding-bottom:4px"><div class="head"><b>${esc(g.why.join(', '))}</b>${diffV(g) ? '<span class="tag t-grey">fərqli VÖEN — çox güman ayrı firmalar</span>' : ''}</div></div>
-        <div class="list">${g.items.map(c => `<a class="li" href="#musteri/${c.id}" target="_blank"><span class="m"><span class="t">${esc(c.name)}</span><span class="d">kod ${esc(c.code ?? '')} · ${c.voen ? 'VÖEN ' + esc(c.voen) : 'VÖEN yoxdur'} · ${[c.is_buyer && 'alıcı', c.is_supplier && 'tədarükçü'].filter(Boolean).join(' + ')}</span></span>
-          <span class="r"><span class="d">${od.get(c.id) || 0} sifariş · ${sl.get(c.id) || 0} satış · ${pl.get(c.id) || 0} alış · ${led.get(c.id) || 0} hesab hərəkəti</span></span></a>`).join('')}</div></section>`).join('');
+        <div class="list">${g.items.map(c => `<a class="li" href="#musteri/${c.id}" target="_blank"><span class="m"><span class="t">${esc(c.name)}</span><span class="d">kod ${esc(c.code ?? '')} · ${c.voen ? 'VÖEN ' + esc(c.voen) : 'VÖEN yoxdur'} · ${[c.is_buyer && 'alıcı', c.is_supplier && 'tədarükçü'].filter(Boolean).join(' + ')}</span>
+          <span class="d">${od.get(c.id) || 0} sifariş · ${sl.get(c.id) || 0} satış · ${pl.get(c.id) || 0} alış · ${led.get(c.id) || 0} hesab hərəkəti</span></span></a>`).join('')}</div></section>`).join('');
   } else {
     const [P, sm, sl, pl] = await Promise.all([loadProducts(true), cnt('stock_moves', 'product_id'), cnt('sales_lines', 'product_id'), cnt('purchase_lines', 'product_id')]);
     const hit = (a, b) => { if (a.k.length < 3 || b.k.length < 3) return ''; if (a.k === b.k) return 'eyni ad';
@@ -2772,8 +2772,8 @@ async function viewDuplicates(params) {
     const cls = g => likely(g) ? 0 : g.why.includes('eyni ad') ? 1 : 2;
     gs.sort((a, b) => cls(a) - cls(b) || pCmp(a.items[0].name, b.items[0].name));
     const sec = [['Çox güman təkrar — eyni ad, artikul ziddiyyətli deyil', 0], ['Eyni ad, fərqli artikul — çox güman fərqli modellər', 1], ['Oxşar ad — adətən ölçü və ya model fərqi, yoxlayın', 2]];
-    const row = p => `<a class="li" href="#mehsul/${p.id}" target="_blank"><span class="m"><span class="t">${esc(p.name)}</span><span class="d">kod ${esc(p.code ?? '')}${p.article ? ' · artikul ' + esc(p.article) : ' · artikulsuz'} · ${p.kind === 'xidmət' ? 'xidmət' : 'qalıq ' + qtyf(p.qty) + ' ' + esc(p.unit || '')}</span></span>
-      <span class="r"><span class="d">${sm.get(p.id) || 0} hərəkət · ${sl.get(p.id) || 0} satış · ${pl.get(p.id) || 0} alış</span></span></a>`;
+    const row = p => `<a class="li" href="#mehsul/${p.id}" target="_blank"><span class="m"><span class="t">${esc(p.name)}</span><span class="d">kod ${esc(p.code ?? '')}${p.article ? ' · artikul ' + esc(p.article) : ' · artikulsuz'} · ${p.kind === 'xidmət' ? 'xidmət' : 'qalıq ' + qtyf(p.qty) + ' ' + esc(p.unit || '')}</span>
+      <span class="d">${sm.get(p.id) || 0} hərəkət · ${sl.get(p.id) || 0} satış · ${pl.get(p.id) || 0} alış</span></span></a>`;
     html = `<div class="note">${gs.length} qrup tapıldı. Hərəkəti çox olan kartı saxlamaq, digərini ona birləşdirmək məqsədəuyğundur (məhsul kartında «Sil» → hərəkətlər hansı məhsula köçürülsün).</div>` +
       sec.map(([title, k]) => { const list = gs.filter(g => cls(g) === k); return list.length ? `<h2 style="margin-top:18px">${title} · ${list.length}</h2>` +
         (k === 2 ? `<details><summary class="btn sm">Göstər (${list.length} qrup)</summary>` : '') +
