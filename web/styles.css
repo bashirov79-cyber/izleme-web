@@ -301,3 +301,13 @@ table.t.stack tr.sumrow td:empty{display:none}
 .chip{display:inline-flex;align-items:center;justify-content:center;text-align:center}
 /* mobil: «yuxarı» düyməsi məzmunun üstünü örtməsin deyə gizlədilir */
 @media (max-width:640px){.totop{display:none!important}}
+@media (max-width:640px){
+  /* əlifba süzgəci: hərflər bütöv eni tutur, dar sütuna sıxılmır */
+  .alpha{flex-direction:column;align-items:stretch}
+  .alpha .f{min-width:0;width:100%}
+  .letters{justify-content:flex-start}
+}
+@media all{
+  /* kart-cədvəldə xanalar eyni endə */
+  table.t.stack td input:not([type=checkbox]),table.t.stack td select{width:55%;max-width:none;min-width:0}
+}

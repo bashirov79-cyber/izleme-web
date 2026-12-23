@@ -1966,8 +1966,8 @@ async function viewAccount() {
     ${sealHTML}
     ${isAdmin() ? `<section class="card"><h2>Mühasibin WhatsApp nömrəsi</h2><div class="note" style="margin-bottom:10px">QRP, hesab-faktura və aktdakı «WhatsApp → mühasib» düyməsi bu nömrəyə söhbət açır (e-qaimə üçün məlumatlar).</div>
       <form id="waf" class="row"><input class="inp" id="wan" inputmode="tel" placeholder="+994 50 123 45 67" value="${esc(waNum)}" style="max-width:260px"><button class="btn p">Saxla</button></form></section>` : ''}
-    ${isAdmin() ? `<section class="card"><h2>Mümkün təkrarlar</h2><div class="note" style="margin-bottom:10px">Eyni VÖEN və ya oxşar adlı müştəri kartları, eyni və ya oxşar adlı məhsullar — birləşdirilməli ola biləcəklər.</div><a class="btn p" href="#tekrarlar">Siyahını aç</a></section>` : ''}
-    ${isAdmin() ? `<section class="card"><h2>Dəyişiklik jurnalı</h2><div class="note" style="margin-bottom:10px">Kim, nə vaxt, hansı sənədi yaradıb, dəyişib və ya ləğv edib. Ləğv edilmiş sənədləri buradan bərpa etmək olar.</div><a class="btn p" href="#jurnal">Jurnalı aç</a></section>` : ''}
+    ${isAdmin() ? `<section class="card"><h2>Mümkün təkrarlar</h2><div class="note" style="margin-bottom:10px">Eyni VÖEN və ya oxşar adlı müştəri kartları, eyni və ya oxşar adlı məhsullar — birləşdirilməli ola biləcəklər.</div><div class="row"><a class="btn p" href="#tekrarlar">Siyahını aç</a></div></section>` : ''}
+    ${isAdmin() ? `<section class="card"><h2>Dəyişiklik jurnalı</h2><div class="note" style="margin-bottom:10px">Kim, nə vaxt, hansı sənədi yaradıb, dəyişib və ya ləğv edib. Ləğv edilmiş sənədləri buradan bərpa etmək olar.</div><div class="row"><a class="btn p" href="#jurnal">Jurnalı aç</a></div></section>` : ''}
     ${isAdmin() ? `<section class="card"><h2>İstifadəçilər</h2>
       <div class="note" style="margin-bottom:10px">İşçi şifrəni unudubsa, burada ona yeni şifrə qoyun və şifrəni ona özünüz deyin. Onun başqa cihazlarda açıq qalan girişləri bağlanacaq.</div>
       <div class="list">${others.map((u, i) => `<div class="li" style="display:block"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center">
