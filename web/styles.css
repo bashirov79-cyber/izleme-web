@@ -284,3 +284,4 @@ label.f{position:relative}
 .chips{flex-wrap:wrap;overflow-x:visible}
 /* bir sətirdəki xanalar həmişə eyni səviyyədə: uzun (2 sətirlik) başlıq xananı aşağı itələmir */
 .fgrid>label.f{justify-content:flex-end}
+.obar{border-top:1px solid var(--line);box-shadow:0 -8px 12px -10px rgba(0,0,0,.18)}
