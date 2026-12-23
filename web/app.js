@@ -136,7 +136,10 @@ function fitTables(root) {
     const wrap = tb.parentElement; if (!wrap || !wrap.clientWidth || tb.scrollWidth <= wrap.clientWidth + 2) return;
     const hr = tb.tHead?.rows[tb.tHead.rows.length - 1] || [...tb.rows].find(r => r.querySelector('th'));
     const heads = []; if (hr) [...hr.cells].forEach(c => { for (let i = 0; i < (c.colSpan || 1); i++) heads.push((c.innerText || '').trim()); });
-    [...tb.rows].forEach(r => { if (r === hr) return; if (r.cells[0] && r.cells[0].colSpan > 1) { r.classList.add('sumrow'); return; } let i = 0; [...r.cells].forEach(c => { const h = heads[i]; if (c.colSpan === 1 && h && i > 0) c.dataset.label = h; i += c.colSpan || 1; }); });
+    // birinci sütun sıra nömrəsidirsə (№), nömrə adın yanına keçir, ad başlıq olur
+    if (/^(№|#|)$/.test(heads[0] || '') && [...tb.tBodies].every(b => [...b.rows].every(r => (r.cells[0]?.innerText || '').trim().length <= 4))) tb.classList.add('numfirst');
+    const isSum = r => r.parentElement?.tagName === 'TFOOT' || (r.cells[0] && r.cells[0].colSpan > 1) || [...r.cells].filter(c => (c.innerText || '').trim()).length <= 2 && /^(cəmi|yekun|cəm|ədv|ümumi|total|qalıq)/i.test((r.innerText || '').trim());
+    [...tb.rows].forEach(r => { if (r === hr) return; if (isSum(r)) { r.classList.add('sumrow'); [...r.cells].forEach(c => { if (!(c.innerText || '').trim() && !c.querySelector('input,button,select')) c.hidden = true; }); return; } let i = 0; [...r.cells].forEach(c => { const h = heads[i]; if (c.colSpan === 1 && h && i > 0) c.dataset.label = h; i += c.colSpan || 1; }); });
     tb.classList.add('stack');
   });
 }

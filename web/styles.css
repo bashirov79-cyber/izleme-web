@@ -285,3 +285,14 @@ label.f{position:relative}
 /* bir sətirdəki xanalar həmişə eyni səviyyədə: uzun (2 sətirlik) başlıq xananı aşağı itələmir */
 .fgrid>label.f{justify-content:flex-end}
 .obar{border-top:1px solid var(--line);box-shadow:0 -8px 12px -10px rgba(0,0,0,.18)}
+
+/* kart-cədvəl: kənarlardan boşluq, nömrə adın yanında, cəm sətri bir xəttdə */
+table.t.stack td{padding-left:14px;padding-right:14px}
+table.t.stack tr{padding:10px 0}
+table.t.stack.numfirst tr:not(.sumrow) td:first-child{float:left;width:auto;padding-right:0;color:var(--muted);font-weight:600}
+table.t.stack.numfirst tr:not(.sumrow) td:first-child::after{content:'.'}
+table.t.stack.numfirst tr:not(.sumrow) td:nth-child(2){text-align:left;font-weight:600;padding-left:6px;overflow:hidden}
+table.t.stack.numfirst tr:not(.sumrow) td:nth-child(2)::before{content:none}
+table.t.stack tr.sumrow{padding:10px 14px}
+table.t.stack tr.sumrow td{padding:0}
+table.t.stack tr.sumrow td:empty{display:none}
