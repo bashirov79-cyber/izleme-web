@@ -311,3 +311,8 @@ table.t.stack tr.sumrow td:empty{display:none}
   /* kart-cədvəldə xanalar eyni endə */
   table.t.stack td input:not([type=checkbox]),table.t.stack td select{width:55%;max-width:none;min-width:0}
 }
+@media all{
+  table.t.stack td input:not([type=checkbox]),table.t.stack td select{width:55%!important;max-width:none!important}
+  table.t.stack.numfirst tr:not(.sumrow) td:nth-child(2) input,table.t.stack.numfirst tr:not(.sumrow) td:nth-child(2) textarea{width:100%!important}
+  table.t.stack td input[type=checkbox]{display:block;margin:0 0 0 auto}
+}

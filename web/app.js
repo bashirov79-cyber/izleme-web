@@ -2735,6 +2735,8 @@ async function histFilter(view, id, id2, params) {
 function addHistory(view, id, id2, params, hash) {
   if (!isAdmin() || !['sifaris', 'mehsul', 'musteri', 'teklif', 'muqavile', 'sened-yarat', 'sened'].includes(view)) return;
   if (view === 'sened' && /^MGP/.test(params.get('d') || '')) return;
+  if (['sifaris', 'mehsul', 'musteri', 'teklif', 'muqavile'].includes(view) && !/^\d+$/.test(id || '')) return;
+  if (view === 'sened-yarat' && !/^\d+$/.test(id2 || '')) return;
   const wrap = $app.querySelector('.main .wrap'); if (!wrap || location.hash !== hash) return;
   const sec = document.createElement('section'); sec.className = 'card tight noprint'; sec.style.marginTop = '16px';
   sec.innerHTML = `<div class="card" style="border:0;padding-bottom:6px"><div class="head"><h2>Dəyişiklik tarixçəsi</h2><button class="btn sm" type="button">Göstər</button></div>
