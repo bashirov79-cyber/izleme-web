@@ -2689,7 +2689,7 @@ const FIELD_AZ = { address: 'ünvan', amount: 'məbləğ', approved_at: 'təsdiq
   place: 'yer', price: 'qiymət', product_id: 'məhsul', purchase_date: 'alış tarixi', qty: 'miqdar', ref: 'istinad', sale_date: 'satış tarixi', signer_full: 'imzalayan', signer_pos: 'vəzifə',
   signer_pos_gen: 'vəzifə (yiyəlik)', signer_short: 'imzalayan (qısa)', source: 'mənbə', src: 'mənbə', src_label: 'mənbə adı', status: 'status', subtotal: 'cəm (ƏDV-siz)', supplier_doc: 'tədarükçü sənədi',
   supplier_id: 'tədarükçü', swift: 'SWIFT', term: 'müddət', total: 'cəmi', typ: 'növ', unit: 'vahid', unit_price: 'vahid qiyməti', v: 'dəyər', valid_days: 'qüvvədə (gün)', vat: 'ƏDV', vat_amount: 'ƏDV məbləği',
-  vat_included: 'ƏDV daxil', vat_rate: 'ƏDV %', voen: 'VÖEN', voided: 'ləğv edilib', w: 'en', h: 'hündürlük', warranty: 'zəmanət', yr: 'il' };
+  vat_included: 'ƏDV daxil', vat_rate: 'ƏDV %', voen: 'VÖEN', voided: 'ləğv edilib', w: 'en', h: 'hündürlük', warranty: 'zəmanət', yr: 'il', reserved: 'rezerv', reserved_at: 'rezerv vaxtı', reserved_by: 'rezerv edən', discount: 'endirim %' };
 const OP_AZ = { INSERT: ['yaradılıb', 't-ok'], UPDATE: ['dəyişdirilib', 't-warn'], DELETE: ['silinib', 't-red'] };
 const SKIP_KEYS = new Set(['updated_at', 'created_at', 'id', 'search']);
 const fAz = k => FIELD_AZ[k] || k;

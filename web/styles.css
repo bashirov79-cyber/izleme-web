@@ -267,8 +267,8 @@ label.f{position:relative}
   table.t.stack,table.t.stack tbody,table.t.stack tfoot,table.t.stack tr,table.t.stack td{display:block;width:100%}
   table.t.stack thead{display:none}
   table.t.stack tr{border-bottom:1px solid var(--line);padding:8px 0}
-  table.t.stack td{border:0;padding:3px 0;display:flex;justify-content:space-between;align-items:center;gap:12px;text-align:right;white-space:normal;overflow-wrap:anywhere}
-  table.t.stack td::before{content:attr(data-label);color:var(--muted);font-size:12px;font-weight:500;text-align:left;flex-shrink:0}
+  table.t.stack td{border:0;padding:3px 0;display:block;text-align:right;white-space:normal;overflow-wrap:anywhere;min-height:22px}
+  table.t.stack td::before{content:attr(data-label);float:left;margin-right:12px;color:var(--muted);font-size:12px;font-weight:500;text-align:left}
   table.t.stack td:not([data-label])::before{content:none}
   table.t.stack td:first-child{display:block;text-align:left;font-weight:600}
   table.t.stack td:empty{display:none}
