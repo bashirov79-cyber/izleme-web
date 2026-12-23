@@ -2441,7 +2441,7 @@ async function viewContract(id, params) {
       <section class="card"><div class="fgrid">
         <label class="f" style="grid-column:span 2">Müştəri (ALICI)<input class="inp" id="cu" list="custs" value="${esc(cu?.name || '')}" ${c.id ? 'readonly' : ''} placeholder="Siyahıdan seçin"></label>
         ${c.imported && !c.numless ? `<label class="f">Müqavilə №<input class="inp" id="cno" value="${esc(c.no || '')}" placeholder="məs. MG-25/210 və ya müştərinin nömrəsi"></label>` : ''}
-        <label class="f">Nömrə<select class="inp" id="cnl" ${ro ? 'disabled' : ''}><option value="0">${c.imported ? 'Nömrəli (yuxarıda yazılan)' : 'Nömrəli' + (c.id ? '' : ' — avtomatik MEDİGROUP nömrəsi')}</option><option value="1" ${c.numless ? 'selected' : ''}>Nömrəsiz (müştərinin müqaviləsi) — sənədlərə nömrə düşmür</option></select></label>
+        <label class="f">Nömrə<select class="inp" id="cnl" ${ro ? 'disabled' : ''}><option value="0">${c.imported ? 'Nömrəli (yuxarıda yazılan)' : 'Nömrəli' + (c.id ? '' : ' (avtomatik)')}</option><option value="1" ${c.numless ? 'selected' : ''}>Nömrəsiz (müştərinin müqaviləsi) — sənədlərə nömrə düşmür</option></select></label>
         <label class="f">Tarix<input class="inp" type="date" id="cdate" value="${c.contract_date}" ${ro ? 'readonly' : ''}></label>
         <label class="f">Növ<select class="inp" id="ckind" ${ro ? 'disabled' : ''}>${Object.entries(KIND_AZ).map(([k, l]) => `<option value="${k}" ${c.kind === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
         <label class="f">Müddət<select class="inp" id="cterm" ${ro ? 'disabled' : ''}>${Object.entries(TERM_AZ).map(([k, l]) => `<option value="${k}" ${c.term === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
