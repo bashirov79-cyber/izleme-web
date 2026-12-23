@@ -2059,10 +2059,10 @@ async function viewOffer(id, params) {
         ${many ? `<div class="note"><b>Variant ${String.fromCharCode(65 + ii)}</b></div>` : ''}
         ${ro ? '' : `<div class="sugw"><input class="inp" data-find="${k}" placeholder="Model, istehsalçı və ya ad yazın — kataloq və anbardan tapılır" autocomplete="off"><div class="sug" hidden></div></div>`}
         <textarea class="inp ta" data-f="name" data-k="${k}" rows="2" placeholder="Malın adı, məs.: Defibrillyator (Comen S5, Çin)" ${ro ? 'readonly' : ''}>${esc(it.name)}</textarea>
-        <div class="orow">
+        <div class="orow${Number(o.discount) > 0 ? ' has-hint' : ''}">
           <label class="f">Miqdar<input class="inp" data-f="qty" data-k="${k}" inputmode="decimal" value="${esc(it.qty ?? '')}" ${ro ? 'readonly' : ''}></label>
           <label class="f">Vahid<input class="inp" data-f="unit" data-k="${k}" value="${esc(it.unit || '')}" placeholder="${L().unit}" ${ro ? 'readonly' : ''}></label>
-          <label class="f">Qiymət, ${esc(o.currency)}<input class="inp" data-f="price" data-k="${k}" inputmode="decimal" value="${esc(it.price ?? '')}" ${ro ? 'readonly' : ''}>${Number(o.discount) > 0 ? `<span class="d" data-disc="${k}" style="color:var(--violet);font-weight:600">${discTxt(it.price)}</span>` : ''}</label>
+          <label class="f">Qiymət, ${esc(o.currency)}<input class="inp" data-f="price" data-k="${k}" inputmode="decimal" value="${esc(it.price ?? '')}" ${ro ? 'readonly' : ''}>${Number(o.discount) > 0 ? `<span class="fhint" data-disc="${k}">${discTxt(it.price)}</span>` : ''}</label>
           ${ro ? '' : `<button type="button" class="btn sm danger" data-delitem="${k}" title="Sətri sil">Sil</button>`}
         </div></div></div>`;
   }

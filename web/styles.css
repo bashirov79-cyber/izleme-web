@@ -240,3 +240,8 @@ details summary{cursor:pointer;font-weight:600;font-size:14px}
 @media print{#printwrap img.a4{height:297mm}}
 
 .vatask{position:fixed;inset:0;background:rgba(15,25,35,.45);display:flex;align-items:center;justify-content:center;z-index:9999;padding:16px}.vatbox{background:var(--card,#fff);border-radius:14px;padding:20px;max-width:440px;width:100%;display:flex;flex-direction:column;gap:10px;box-shadow:0 10px 40px rgba(0,0,0,.25)}.vatbox .btn{height:auto;min-height:44px;padding:10px 14px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left}.vatbox .btn span{font-size:13px;font-weight:400}
+
+/* sahə altındakı köməkçi yazı (məs. «Endirimlə: …») xanaların düzülüşünü pozmur: yazı xananın altına düşür, sıra simmetrik qalır */
+label.f{position:relative}
+.fhint{position:absolute;left:2px;top:100%;margin-top:3px;font-size:12px;font-weight:600;color:var(--violet);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.orow.has-hint{padding-bottom:18px}
