@@ -941,7 +941,7 @@ async function viewNewProduct() {
   mount('anbar', `<a class="back" href="#anbar">${ico('back', 16)} Anbar</a><h1>Yeni məhsul</h1>
     <form class="card" id="nf"><div class="fgrid">
       <label class="f" style="grid-column:1/-1">Ad<input class="inp" name="name" required></label>
-      <label class="f">Artikul<input class="inp" name="article" placeholder="boş qalsa avtomatik" autocomplete="off"></label>
+      <label class="f">Artikul<input class="inp" name="article" placeholder="boş = avtomatik" autocomplete="off"></label>
       <label class="f">Daxili kod<input class="inp" value="avtomatik" disabled></label>
       <div class="note" style="grid-column:1/-1;margin:-4px 0 0">Artikul: öz artikulunuzu yazın (hərf və rəqəm olar) və ya boş saxlayın — sistem özü verəcək (MG-1650 kimi).</div>
       <label class="f">Vahid<input class="inp" name="unit" value="əd"></label>
