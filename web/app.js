@@ -130,9 +130,23 @@ async function alerts() {
   alertCache = { anbar: p.filter(x => x.status === 'qirmizi' || x.status === 'bitib_tecili').length, odenisler: c.filter(x => x.overdue >= 1).length };
   return alertCache;
 }
+// Mobil: ekrana sığmayan cədvəl sətir-sətir kartlara çevrilir (sütun adı solda, dəyər sağda) — heç nə ekrandan kənara çıxmır
+function fitTables(root) {
+  if (innerWidth > 640) return;
+  (root || document).querySelectorAll('table.t:not(.stack)').forEach(tb => {
+    const wrap = tb.parentElement; if (!wrap || !wrap.clientWidth || tb.scrollWidth <= wrap.clientWidth + 2) return;
+    const hr = tb.tHead?.rows[tb.tHead.rows.length - 1] || [...tb.rows].find(r => r.querySelector('th'));
+    const heads = []; if (hr) [...hr.cells].forEach(c => { for (let i = 0; i < (c.colSpan || 1); i++) heads.push((c.innerText || '').trim()); });
+    [...tb.rows].forEach(r => { if (r === hr) return; let i = 0; [...r.cells].forEach(c => { const h = heads[i]; if (c.colSpan === 1 && h && i > 0) c.dataset.label = h; i += c.colSpan || 1; }); });
+    tb.classList.add('stack');
+  });
+}
+let fitT = null;
 function mount(active, body, al) {
   $app.innerHTML = shell(active, body, al);
   azInputs($app);
+  fitTables($app);
+  if (!fitT) { fitT = new MutationObserver(() => { clearTimeout(fitT._t); fitT._t = setTimeout(() => fitTables($app), 60); }); fitT.observe($app, { childList: true, subtree: true }); }
   document.querySelectorAll('#logout,#logout2').forEach(b => b.onclick = async () => { await sb.auth.signOut(); });
 }
 const ADMIN_EMAIL = 'bashirov@medigroup.az';
