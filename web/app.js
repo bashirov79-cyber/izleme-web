@@ -132,7 +132,6 @@ async function alerts() {
 }
 // Mobil: ekrana sığmayan cədvəl sətir-sətir kartlara çevrilir (sütun adı solda, dəyər sağda) — heç nə ekrandan kənara çıxmır
 function fitTables(root) {
-  if (innerWidth > 640) return;
   (root || document).querySelectorAll('table.t:not(.stack)').forEach(tb => {
     const wrap = tb.parentElement; if (!wrap || !wrap.clientWidth || tb.scrollWidth <= wrap.clientWidth + 2) return;
     const hr = tb.tHead?.rows[tb.tHead.rows.length - 1] || [...tb.rows].find(r => r.querySelector('th'));
@@ -144,7 +143,6 @@ function fitTables(root) {
 // Mobil: seçim xanasının yazısı sığmırsa, xana bütöv sətrə keçir (yazı kəsilmir)
 let fitCv = null;
 function fitSelects(root) {
-  if (innerWidth > 640) return;
   (root || document).querySelectorAll('.fgrid > label.f select, .fgrid > .f select').forEach(sel => {
     const lab = sel.closest('.fgrid > *'); if (!lab || lab.dataset.wide) return;
     const cs = getComputedStyle(sel); fitCv ||= document.createElement('canvas'); const cx = fitCv.getContext('2d'); cx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;

@@ -262,8 +262,8 @@ label.f{position:relative}
 .li .d,.li .t{overflow-wrap:anywhere}
 .li .r{max-width:55%;min-width:0}
 .li .r .d,.li .r .tag{white-space:normal;text-align:right}
-/* mobil: sığmayan cədvəl kartlara çevrilir */
-@media (max-width:640px){
+/* sığmayan cədvəl (istənilən ekranda) kartlara çevrilir */
+@media all{
   table.t.stack,table.t.stack tbody,table.t.stack tfoot,table.t.stack tr,table.t.stack td{display:block;width:100%}
   table.t.stack thead{display:none}
   table.t.stack tr{border-bottom:1px solid var(--line);padding:8px 0}
@@ -274,15 +274,13 @@ label.f{position:relative}
   table.t.stack td:empty{display:none}
   table.t.stack td input,table.t.stack td select{max-width:62%}
 }
-@media (max-width:640px){
+@media all{
   table.t.stack tr.sumrow{display:flex;justify-content:space-between;align-items:center;gap:12px}
   table.t.stack tr.sumrow td{width:auto;display:block}
   table.t.stack tr.sumrow td:first-child{font-weight:500}
 }
 [hidden]{display:none!important}
-@media (max-width:640px){
-  /* süzgəc düymələri yarımçıq görünmür: sığmayanlar alt sətrə keçir */
-  .chips{flex-wrap:wrap;overflow-x:visible}
-}
+/* süzgəc düymələri heç vaxt yarımçıq görünmür: sığmayanlar alt sətrə keçir */
+.chips{flex-wrap:wrap;overflow-x:visible}
 /* bir sətirdəki xanalar həmişə eyni səviyyədə: uzun (2 sətirlik) başlıq xananı aşağı itələmir */
 .fgrid>label.f{justify-content:flex-end}
