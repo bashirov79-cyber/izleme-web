@@ -133,7 +133,9 @@ async function alerts() {
 // Mobil: ekrana sığmayan cədvəl sətir-sətir kartlara çevrilir (sütun adı solda, dəyər sağda) — heç nə ekrandan kənara çıxmır
 function fitTables(root) {
   (root || document).querySelectorAll('table.t:not(.stack)').forEach(tb => {
-    const wrap = tb.parentElement; if (!wrap || !wrap.clientWidth || tb.scrollWidth <= wrap.clientWidth + 2) return;
+    const wrap = tb.parentElement; if (!wrap || !wrap.clientWidth) return;
+    const cols = Math.max(0, ...[...tb.rows].map(r => r.cells.length));
+    if (tb.scrollWidth <= wrap.clientWidth + 2 && !(innerWidth <= 640 && cols >= 4)) return;
     const hr = tb.tHead?.rows[tb.tHead.rows.length - 1] || [...tb.rows].find(r => r.querySelector('th'));
     const heads = []; if (hr) [...hr.cells].forEach(c => { for (let i = 0; i < (c.colSpan || 1); i++) heads.push((c.innerText || '').trim()); });
     // birinci sütun sıra nömrəsidirsə (№), nömrə adın yanına keçir, ad başlıq olur
