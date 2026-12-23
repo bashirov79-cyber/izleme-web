@@ -274,3 +274,15 @@ label.f{position:relative}
   table.t.stack td:empty{display:none}
   table.t.stack td input,table.t.stack td select{max-width:62%}
 }
+@media (max-width:640px){
+  table.t.stack tr.sumrow{display:flex;justify-content:space-between;align-items:center;gap:12px}
+  table.t.stack tr.sumrow td{width:auto;display:block}
+  table.t.stack tr.sumrow td:first-child{font-weight:500}
+}
+[hidden]{display:none!important}
+@media (max-width:640px){
+  /* süzgəc düymələri yarımçıq görünmür: sığmayanlar alt sətrə keçir */
+  .chips{flex-wrap:wrap;overflow-x:visible}
+}
+/* bir sətirdəki xanalar həmişə eyni səviyyədə: uzun (2 sətirlik) başlıq xananı aşağı itələmir */
+.fgrid>label.f{justify-content:flex-end}

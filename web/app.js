@@ -137,16 +137,27 @@ function fitTables(root) {
     const wrap = tb.parentElement; if (!wrap || !wrap.clientWidth || tb.scrollWidth <= wrap.clientWidth + 2) return;
     const hr = tb.tHead?.rows[tb.tHead.rows.length - 1] || [...tb.rows].find(r => r.querySelector('th'));
     const heads = []; if (hr) [...hr.cells].forEach(c => { for (let i = 0; i < (c.colSpan || 1); i++) heads.push((c.innerText || '').trim()); });
-    [...tb.rows].forEach(r => { if (r === hr) return; let i = 0; [...r.cells].forEach(c => { const h = heads[i]; if (c.colSpan === 1 && h && i > 0) c.dataset.label = h; i += c.colSpan || 1; }); });
+    [...tb.rows].forEach(r => { if (r === hr) return; if (r.cells[0] && r.cells[0].colSpan > 1) { r.classList.add('sumrow'); return; } let i = 0; [...r.cells].forEach(c => { const h = heads[i]; if (c.colSpan === 1 && h && i > 0) c.dataset.label = h; i += c.colSpan || 1; }); });
     tb.classList.add('stack');
+  });
+}
+// Mobil: seçim xanasının yazısı sığmırsa, xana bütöv sətrə keçir (yazı kəsilmir)
+let fitCv = null;
+function fitSelects(root) {
+  if (innerWidth > 640) return;
+  (root || document).querySelectorAll('.fgrid > label.f select, .fgrid > .f select').forEach(sel => {
+    const lab = sel.closest('.fgrid > *'); if (!lab || lab.dataset.wide) return;
+    const cs = getComputedStyle(sel); fitCv ||= document.createElement('canvas'); const cx = fitCv.getContext('2d'); cx.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const txt = sel.selectedOptions[0]?.text || ''; const need = cx.measureText(txt).width + 44;
+    if (need > sel.clientWidth) { lab.style.gridColumn = '1 / -1'; lab.dataset.wide = '1'; }
   });
 }
 let fitT = null;
 function mount(active, body, al) {
   $app.innerHTML = shell(active, body, al);
   azInputs($app);
-  fitTables($app);
-  if (!fitT) { fitT = new MutationObserver(() => { clearTimeout(fitT._t); fitT._t = setTimeout(() => fitTables($app), 60); }); fitT.observe($app, { childList: true, subtree: true }); }
+  fitTables($app); fitSelects($app);
+  if (!fitT) { fitT = new MutationObserver(() => { clearTimeout(fitT._t); fitT._t = setTimeout(() => { fitTables($app); fitSelects($app); }, 60); }); fitT.observe($app, { childList: true, subtree: true }); }
   document.querySelectorAll('#logout,#logout2').forEach(b => b.onclick = async () => { await sb.auth.signOut(); });
 }
 const ADMIN_EMAIL = 'bashirov@medigroup.az';
