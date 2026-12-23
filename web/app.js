@@ -1982,7 +1982,7 @@ const termF = (k, label, ph, opts) => { const { o, ro } = termCtx; const v = o[k
   return `<div class="f"><span>${label}</span><input class="inp" data-o="${k}" value="${esc(v)}" placeholder="${esc(ph)}" ${ro ? 'readonly' : ''}>${ro ? '' : `<div class="tchips">${opts.map(x => `<button type="button" class="chip ${(v || ph) === x ? 'on' : ''}" data-tk="${k}" data-tv="${esc(x)}">${esc(x)}</button>`).join('')}</div>`}</div>`; };
 const OFFER_PH = { az: { unit: 'əd', d_delivery: '15 iş günüdür', d_payment: 'Razılaşma yolu ilə', d_warranty: '1 ildir', d_place: 'Bakı şəhəri' },
   en: { unit: 'pcs', d_delivery: '15 working days', d_payment: 'by agreement', d_warranty: '1 year', d_place: 'Baku' } };
-const OFFER_DEF = () => ({ id: null, no: null, status: 'qaralama', offer_date: today(), customer_id: null, customer_name: '', lang: 'az', currency: 'AZN', vat_included: true,
+const OFFER_DEF = () => ({ id: null, no: null, status: 'qaralama', offer_date: today(), customer_id: null, customer_name: '', lang: 'az', currency: 'AZN', vat_included: true, discount: 0,
   warranty: '', delivery: '', place: '', payment: '', valid_days: 30, extra_terms: '', groups: [{ title: '', items: [{ name: '', qty: 1, unit: '', price: '', img: null }] }] });
 const imgCache = new Map();
 async function offerImgs(ids) {
@@ -2008,7 +2008,7 @@ async function storeImage(blob, src) {
 async function viewOffers(params) {
   const f = params.get('f') || 'hamisi'; const q = (params.get('q') || '').replace(/[,()*%]/g, ' ').trim();
   const L = params.get('l') || '', cn = params.get('c') || '';
-  let qb = sb.from('offers').select('id,no,offer_date,customer_name,status,groups,created_by,created_at,currency,lang').order('offer_date', { ascending: false }).order('id', { ascending: false }).limit(L || q ? 3000 : 300);
+  let qb = sb.from('offers').select('id,no,offer_date,customer_name,status,groups,created_by,created_at,currency,lang,discount').order('offer_date', { ascending: false }).order('id', { ascending: false }).limit(L || q ? 3000 : 300);
   if (f === 'aktiv') qb = qb.neq('status', 'legv'); else if (f === 'legv') qb = qb.eq('status', 'legv');
   if (q) qb = qb.or(`no.ilike.*${q}*,customer_name.ilike.*${q}*`);
   const [{ data: all, error }, al] = await Promise.all([qb, alerts()]); if (error) throw error;
@@ -2022,7 +2022,7 @@ async function viewOffers(params) {
     <div class="chips">${[['hamisi', 'Hamısı'], ['aktiv', 'Aktiv'], ['legv', 'Ləğv edilən']].map(([k, l]) => `<a class="chip ${k === f ? 'on' : ''}" href="${hq({ f: k })}">${l}</a>`).join('')}</div>
     ${lf.html}
     <section class="card tight"><div class="list">${data.map(o => `<a class="li" href="#teklif/${o.id}"><span class="m"><span class="d"><b>${esc(o.no)}</b> · ${dtfmt(o.offer_date, o.created_at)} · ${esc((o.created_by || '').replace('@medigroup.az', ''))}${o.lang === 'en' ? ' · EN' : ''}</span><span class="t">${esc(o.customer_name || '—')}</span></span>
-      <span class="r"><span class="tag ${OFFER_ST[o.status][1]}">${OFFER_ST[o.status][0]}</span><span class="d">${cnt(o)} məhsul · ${esc(o.currency)}</span></span></a>`).join('') || '<div class="empty">Təklif yoxdur</div>'}</div></section>`, al);
+      <span class="r">${Number(o.discount) > 0 ? `<span class="tag t-violet">−${qtyf(o.discount)}%</span>` : ''}<span class="tag ${OFFER_ST[o.status][1]}">${OFFER_ST[o.status][0]}</span><span class="d">${cnt(o)} məhsul · ${esc(o.currency)}</span></span></a>`).join('') || '<div class="empty">Təklif yoxdur</div>'}</div></section>`, al);
   const go = () => location.hash = hq({ q: document.getElementById('q').value.trim() });
   document.getElementById('go').onclick = go; document.getElementById('q').onkeydown = e => { if (e.key === 'Enter') go(); };
 }
@@ -2047,6 +2047,8 @@ async function viewOffer(id, params) {
   const custList = `<datalist id="custs">${cust.filter(c => c.is_buyer !== false).map(c => `<option value="${esc(c.name)}">`).join('')}</datalist>`;
   const back = `<a class="back" href="#teklifler">${ico('back', 16)} Qiymət təklifləri</a>`;
   const ro = o.status === 'legv';
+  const discP = p => (p === '' || p == null || isNaN(Number(p))) ? null : Math.round(Number(p) * (100 - Number(o.discount || 0))) / 100;
+  const discTxt = p => { const v = discP(p); return v == null ? '' : `Endirimlə: ${v.toLocaleString('az-AZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${esc(o.currency)}`; };
   function itemHTML(gi, ii, it, many) {
     const k = `${gi}-${ii}`;
     return `<div class="oitem" data-k="${k}">
@@ -2060,7 +2062,7 @@ async function viewOffer(id, params) {
         <div class="orow">
           <label class="f">Miqdar<input class="inp" data-f="qty" data-k="${k}" inputmode="decimal" value="${esc(it.qty ?? '')}" ${ro ? 'readonly' : ''}></label>
           <label class="f">Vahid<input class="inp" data-f="unit" data-k="${k}" value="${esc(it.unit || '')}" placeholder="${L().unit}" ${ro ? 'readonly' : ''}></label>
-          <label class="f">Qiymət, ${esc(o.currency)}<input class="inp" data-f="price" data-k="${k}" inputmode="decimal" value="${esc(it.price ?? '')}" ${ro ? 'readonly' : ''}></label>
+          <label class="f">Qiymət, ${esc(o.currency)}<input class="inp" data-f="price" data-k="${k}" inputmode="decimal" value="${esc(it.price ?? '')}" ${ro ? 'readonly' : ''}>${Number(o.discount) > 0 ? `<span class="d" data-disc="${k}" style="color:var(--violet);font-weight:600">${discTxt(it.price)}</span>` : ''}</label>
           ${ro ? '' : `<button type="button" class="btn sm danger" data-delitem="${k}" title="Sətri sil">Sil</button>`}
         </div></div></div>`;
   }
@@ -2094,6 +2096,9 @@ async function viewOffer(id, params) {
           ${ro ? '' : `<div class="tchips">${[15, 30, 60, 90, 180].map(d => `<button type="button" class="chip ${Number(o.valid_days) === d ? 'on' : ''}" data-vd="${d}">${d} gün</button>`).join('')}</div>`}</div>
         <label class="f" style="grid-column:1/-1">Əlavə şərtlər (hər sətir ayrıca bənd)<textarea class="inp ta" data-o="extra_terms" rows="2" ${ro ? 'readonly' : ''}>${esc(o.extra_terms || '')}</textarea></label>
       </div></section>
+      <section class="card"><h2>Endirim</h2><div class="note" style="margin-top:-4px">Bütün təklifə tətbiq olunur. PDF-də köhnə qiymət üstündən xəttlə, endirimli qiymət qalın yazılır və şərtlərə «${qtyf(o.discount || 0) || 'X'}% endirim tətbiq olunub» bəndi düşür. Revizədə «Yeni nüsxə» açıb faizi artırın.</div>
+        <div class="row" style="align-items:center;flex-wrap:wrap">${ro ? `<b>${qtyf(o.discount || 0)}%</b>` : `${[0, 3, 5, 7, 10, 15].map(d => `<button type="button" class="chip ${Number(o.discount || 0) === d ? 'on' : ''}" data-disc-set="${d}">${d}%</button>`).join('')}
+          <label class="f" style="width:120px;margin:0">Başqa faiz<input class="inp" id="o_disc" inputmode="decimal" value="${Number(o.discount) ? esc(o.discount) : ''}" placeholder="məs.: 12"></label>`}</div></section>
       <div id="groups">${groupsHTML()}</div>
       ${ro ? '' : '<div><button type="button" class="btn" id="addg">+ Yeni sorğu (başqa məhsul)</button></div>'}
       <div class="obar">${ro ? '' : '<button class="btn" id="save">Yadda saxla</button>'}
@@ -2118,6 +2123,8 @@ async function viewOffer(id, params) {
     });
     $app.querySelectorAll('[data-tk]').forEach(b => b.onclick = () => { o[b.dataset.tk] = b.dataset.tv; mark(); render(); });
     $app.querySelectorAll('[data-vd]').forEach(b => b.onclick = () => { o.valid_days = +b.dataset.vd; mark(); render(); });
+    $app.querySelectorAll('[data-disc-set]').forEach(b => b.onclick = () => { o.discount = +b.dataset.discSet; mark(); render(); });
+    const od = document.getElementById('o_disc'); if (od) od.onchange = () => { const v = Number(od.value.replace(',', '.')); if (!(v >= 0 && v < 100)) { toast('Endirim 0 ilə 99 % arasında olmalıdır', true); return render(); } o.discount = Math.round(v * 100) / 100; mark(); render(); };
     const un = document.getElementById('o_until');
     if (un) un.onchange = () => { if (!un.value) return; const d = Math.round((new Date(un.value + 'T12:00:00') - new Date((o.offer_date || today()) + 'T12:00:00')) / 864e5);
       if (d < 1) { toast('Qüvvədə olma tarixi təklif tarixindən sonra olmalıdır', true); return render(); } o.valid_days = d; mark(); render(); };
@@ -2125,7 +2132,8 @@ async function viewOffer(id, params) {
     if (cu) cu.onchange = () => { const c = cust.find(x => norm(x.name) === norm(cu.value)); o.customer_name = cu.value.trim(); o.customer_id = c ? c.id : null; mark(); };
     $app.querySelectorAll('[data-gt]').forEach(el => el.oninput = () => { o.groups[+el.dataset.gt].title = el.value; mark(); });
     $app.querySelectorAll('[data-f]').forEach(el => {
-      el.oninput = () => { const it = itemOf(el.dataset.k); const f = el.dataset.f; it[f] = f === 'qty' || f === 'price' ? el.value.replace(',', '.').replace(/[^\d.]/g, '') : el.value; mark(); };
+      el.oninput = () => { const it = itemOf(el.dataset.k); const f = el.dataset.f; it[f] = f === 'qty' || f === 'price' ? el.value.replace(',', '.').replace(/[^\d.]/g, '') : el.value; mark();
+        if (f === 'price') { const dd = $app.querySelector(`[data-disc="${el.dataset.k}"]`); if (dd) dd.textContent = discTxt(it.price); } };
       el.onfocus = () => { active = el.dataset.k; };
     });
     $app.querySelectorAll('[data-find]').forEach(el => {
@@ -2173,7 +2181,7 @@ async function viewOffer(id, params) {
     if (!(o.customer_name || '').trim() && !confirm('Müştəri yazılmayıb. Davam edilsin?')) return false;
     const noPrice = groups.flatMap(g => g.items).filter(i => i.price == null).length;
     if (noPrice && !confirm(`${noPrice} məhsulun qiyməti yazılmayıb (PDF-də boş qalacaq). Davam edilsin?`)) return false;
-    const row = { offer_date: o.offer_date, customer_id: o.customer_id, customer_name: (o.customer_name || '').trim() || null, lang: o.lang, currency: o.currency, vat_included: o.vat_included,
+    const row = { offer_date: o.offer_date, customer_id: o.customer_id, customer_name: (o.customer_name || '').trim() || null, lang: o.lang, currency: o.currency, vat_included: o.vat_included, discount: Number(o.discount) || 0,
       warranty: o.warranty || null, delivery: o.delivery || null, place: o.place || null, payment: o.payment || null, valid_days: Number(o.valid_days) || 30, extra_terms: o.extra_terms || null, groups };
     const q = o.id ? sb.from('offers').update(row).eq('id', o.id).select().single() : sb.from('offers').insert(row).select().single();
     const { data, error } = await q; if (error) { fail(error); return false; }
@@ -2189,7 +2197,7 @@ const loadOfferLibs = () => offerLibs ||= (async () => {
   const js = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('PDF modulu yüklənmədi, internetinizi yoxlayın')); document.head.append(s); });
   const b64 = async url => { const r = await fetch(url); if (!r.ok) throw new Error('Fayl yüklənmədi: ' + url); const u = new Uint8Array(await r.arrayBuffer()); let s = ''; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); };
   if (!window.jspdf) await js('https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js');
-  if (typeof buildOfferPDF === 'undefined') await js('offerpdf.js?v=5');
+  if (typeof buildOfferPDF === 'undefined') await js('offerpdf.js?v=6');
   const F = 'https://cdn.jsdelivr.net/npm/@expo-google-fonts/noto-sans@0.2.3/';
   const [fontR, fontB, logo] = await Promise.all([b64(F + 'NotoSans_400Regular.ttf'), b64(F + 'NotoSans_700Bold.ttf'), b64('teklif-logo.png')]);
   return { fontR, fontB, logo: { data: 'data:image/png;base64,' + logo, w: 480, h: 280 } };

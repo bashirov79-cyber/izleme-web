@@ -6,11 +6,11 @@ const OFFER_TXT = {
   az: { title: 'Qiymət təklifi', to: 'Kimə', cols: ['Malın adı', 'Miqdar', 'Vahid', 'Qiymət/{cur}'], unit: 'əd', terms_h: 'Şərtlər', req_h: 'Rekvizitlər',
     dir: 'Direktor', name: 'Ruslan Bəşirov Aşır oğlu', seal: 'M.Y.', page: 'Səhifə',
     terms: ['Zəmanət {warranty}', 'Çatdırılma müddəti {delivery}', 'Çatdırılma yeri: {place}', '{vat}', 'Ödəniş şərti: {payment}', 'Qiymət təklifi {until} tarixinədək qüvvədədir'],
-    vat_in: 'Qiymətlərə ƏDV daxildir', vat_ex: 'Qiymətlərə ƏDV daxil deyil', d_warranty: '1 ildir', d_delivery: '15 iş günüdür', d_payment: 'Razılaşma yolu ilə', d_place: 'Bakı şəhəri' },
+    disc: 'Qiymətlərə {d}% endirim tətbiq olunub', vat_in: 'Qiymətlərə ƏDV daxildir', vat_ex: 'Qiymətlərə ƏDV daxil deyil', d_warranty: '1 ildir', d_delivery: '15 iş günüdür', d_payment: 'Razılaşma yolu ilə', d_place: 'Bakı şəhəri' },
   en: { title: 'Proforma Invoice', to: 'To', cols: ['Description', 'Quantity', 'Unit', 'Unit price ({cur})'], unit: 'pcs', terms_h: 'Terms', req_h: 'Bank details',
     dir: 'Director', name: 'Ruslan Bashirov Ashir oglu', seal: 'Stamp', page: 'Page',
     terms: ['Warranty {warranty}', 'Delivery time {delivery}', 'Delivery place: {place}', '{vat}', 'Payment terms: {payment}', 'Valid until {until}'],
-    vat_in: 'VAT 18% included in prices', vat_ex: 'VAT 18% not included in prices', d_warranty: '1 year', d_delivery: '15 working days', d_payment: 'by agreement', d_place: 'Baku' },
+    disc: 'A {d}% discount has been applied to the prices', vat_in: 'VAT 18% included in prices', vat_ex: 'VAT 18% not included in prices', d_warranty: '1 year', d_delivery: '15 working days', d_payment: 'by agreement', d_place: 'Baku' },
 };
 const OFFER_REKV = ['“MEDİGROUP” MMC  ·  VÖEN: 1004732761',
   'Bank: “PAŞABANK” ASC  ·  Kod: 505141  ·  VÖEN: 1700767721  ·  SWIFT: PAHAAZ22',
@@ -74,17 +74,24 @@ function buildOfferPDF(jsPDF, o, A) {
       const mid = y + h / 2 + 1.3;
       doc.text(String(it.qty ?? ''), cx[1] + cw[1] / 2, mid, { align: 'center' });
       doc.text(it.unit || L.unit, cx[2] + cw[2] / 2, mid, { align: 'center' });
-      doc.text(offerMoney(it.price), cx[3] + cw[3] / 2, mid, { align: 'center' });
+      const dsc = Number(o.discount) || 0;
+      if (dsc > 0 && it.price !== null && it.price !== undefined && it.price !== '') {
+        // köhnə qiymət üstündən xəttlə (boz), altında endirimli qiymət qalın
+        const old = offerMoney(it.price), nw = offerMoney(Math.round(Number(it.price) * (100 - dsc)) / 100), xc = cx[3] + cw[3] / 2;
+        font('normal', 8.5, [130, 130, 130]); doc.text(old, xc, mid - 2.4, { align: 'center' });
+        const ow = doc.getTextWidth(old); doc.setDrawColor(130, 130, 130); doc.setLineWidth(0.25); doc.line(xc - ow / 2 - 0.4, mid - 3.4, xc + ow / 2 + 0.4, mid - 3.4); doc.setDrawColor(0); doc.setLineWidth(0.25);
+        font('bold', 10); doc.text(nw, xc, mid + 2.2, { align: 'center' }); font('normal', 10);
+      } else doc.text(offerMoney(it.price), cx[3] + cw[3] / 2, mid, { align: 'center' });
       y += h;
     });
   });
   function textW(it) { return cw[0] - 2.5 - (it.img && A.img && A.img[it.img] ? 47 : 0); }
-  function rowH(it, vi) { font('normal', 10); const pre = vi >= 0 ? 'Variant A: ' : ''; const n = doc.splitTextToSize(pre + (it.name || ''), textW(it)).length; const t = 2.8 + n * 4.3; return Math.max(it.img && A.img && A.img[it.img] ? 22 : 9, t); }
+  function rowH(it, vi) { font('normal', 10); const pre = vi >= 0 ? 'Variant A: ' : ''; const n = doc.splitTextToSize(pre + (it.name || ''), textW(it)).length; const t = 2.8 + n * 4.3; return Math.max(it.img && A.img && A.img[it.img] ? 22 : (Number(o.discount) > 0 ? 11 : 9), t); }
   // şərtlər
   const terms = (o.terms && o.terms.length ? o.terms : L.terms.map(s => s
     .replace('{warranty}', o.warranty || L.d_warranty).replace('{delivery}', o.delivery || L.d_delivery).replace('{place}', o.place || L.d_place)
     .replace('{vat}', o.vat_included === false ? L.vat_ex : L.vat_in).replace('{payment}', o.payment || L.d_payment).replace('{until}', offerUntil(o.date, o.valid_days))))
-    .concat(o.extra_terms || []);
+    .concat(Number(o.discount) > 0 ? [L.disc.replace('{d}', String(Math.round(Number(o.discount) * 100) / 100))] : []).concat(o.extra_terms || []);
   // rekvizitlər həmişə son səhifənin ən altında; imza-möhür şərtlərdən aralı, ortaya yaxın
   const RQH = 3.8 + OFFER_REKV.length * 3.6, RQY = PH - 9 - RQH + 3.6, GAP = 16, SH = 41.7;
   const tailH = 5 + 5 + terms.length * 4.4 + GAP + SH / 2 + 6;
